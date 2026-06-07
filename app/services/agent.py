@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import re
-from datetime import timedelta
 from typing import Any
 from uuid import uuid4
 
 from app.core.config import Settings
+from app.core.exceptions import ExternalServiceError
 from app.core.security import CurrentUser
 from app.infrastructure.database import Database
 from app.schemas.agent import (
@@ -60,14 +59,16 @@ accommodation_preference, food_preference, transport_preference, pace, missing_f
         )
         if data:
             return ParsedTravelRequirement(**data)
-        return self._fallback_parse(payload.text)
+        raise ExternalServiceError("Kimi", "未配置或未返回有效需求解析结果")
 
     async def generate_itinerary(
         self, user: CurrentUser, payload: GenerateItineraryRequest
     ) -> GeneratedItineraryResponse:
         await self.users.get_or_create_profile(user)
         llm_plan = await self._generate_with_kimi(payload)
-        plan = llm_plan or self._fallback_plan(payload)
+        if not llm_plan:
+            raise ExternalServiceError("Kimi", "未配置或未返回有效行程 JSON")
+        plan = llm_plan
 
         trip = await self.trips.create_trip(
             user,
@@ -138,7 +139,7 @@ accommodation_preference, food_preference, transport_preference, pace, missing_f
             f"{trip_context}\n短期记忆：{payload.short_term_memory}\n用户：{payload.message}",
         )
         if not answer:
-            answer = self._fallback_chat(payload.message)
+            raise ExternalServiceError("Kimi", "未配置或未返回对话结果")
         return AgentChatResponse(
             conversation_id=payload.conversation_id or str(uuid4()),
             answer=answer,
@@ -147,40 +148,44 @@ accommodation_preference, food_preference, transport_preference, pace, missing_f
 
     async def dynamic_adjust(self, user: CurrentUser, payload: DynamicAdjustRequest) -> DynamicAdjustResponse:
         trip = await self.trips.get_trip(user, payload.trip_id)
-        state = f"{payload.state or ''} {payload.instruction or ''}"
-        candidates: list[PlaceCandidate] = []
-        reminders = []
-        changes = []
-        if any(word in state for word in ["雨", "下雨", "天气"]):
-            candidates.append(
-                PlaceCandidate(
-                    name=f"{trip.destination}室内博物馆/商场",
-                    type=ItineraryItemType.attraction,
-                    tags=["雨天备选", "室内"],
-                    notes="建议优先用高德查询营业时间和距离。",
-                )
+        data = await self.kimi.chat_json(
+            "你是旅行动态调整助手，必须基于用户状态返回可执行 JSON，不要编造具体地点事实。",
+            f"""
+当前计划：{trip.model_dump(mode="json")}
+当前位置：{payload.current_location}
+当前状态：{payload.state}
+用户指令：{payload.instruction}
+
+请返回 JSON：
+{{
+  "summary": "调整摘要",
+  "place_candidates": [
+    {{"name": "地点名", "type": "attraction|restaurant|hotel|transport|photo_spot|rest|shopping|other", "address": null, "tags": [], "notes": ""}}
+  ],
+  "schedule_changes": [{{"action": "动作", "detail": "说明"}}],
+  "reminders": ["提醒"]
+}}
+如果无法确认具体地点，place_candidates 返回空数组，只给出 schedule_changes 和 reminders。
+""",
+        )
+        if not data:
+            raise ExternalServiceError("Kimi", "未配置或未返回有效动态调整结果")
+        candidates = [
+            PlaceCandidate(
+                name=place["name"],
+                type=ItineraryItemType(place.get("type", "other")),
+                address=place.get("address"),
+                tags=place.get("tags") or [],
+                notes=place.get("notes"),
             )
-            reminders.append("带伞，减少户外步行，提前确认室内场馆闭馆时间。")
-        if any(word in state for word in ["累", "慢", "休息", "走不动"]):
-            candidates.append(
-                PlaceCandidate(
-                    name=f"{trip.destination}附近咖啡馆或酒店休息",
-                    type=ItineraryItemType.rest,
-                    tags=["低强度", "休息"],
-                    notes="将连续景点拆开，中间保留 60-90 分钟休息。",
-                )
-            )
-            changes.append({"action": "reduce_pace", "detail": "减少一个非必去景点，增加休息时间。"})
-        if any(word in state for word in ["预算", "超支", "省钱"]):
-            reminders.append("开启预算守护：优先替换高价餐厅、减少打车、增加免费景点。")
-            changes.append({"action": "budget_guardian", "detail": "把下一餐控制在人均 60 元以内。"})
-        if not candidates and not changes:
-            changes.append({"action": "recheck_schedule", "detail": "根据当前位置和剩余时间重新排序下一个地点。"})
+            for place in data.get("place_candidates", [])
+            if place.get("name")
+        ]
         return DynamicAdjustResponse(
-            summary="已根据当前状态生成动态调整建议。",
+            summary=data.get("summary") or "已生成动态调整建议。",
             place_candidates=candidates,
-            schedule_changes=changes,
-            reminders=reminders,
+            schedule_changes=data.get("schedule_changes", []),
+            reminders=data.get("reminders", []),
         )
 
     async def budget_guardian(
@@ -223,124 +228,6 @@ accommodation_preference, food_preference, transport_preference, pace, missing_f
             return None
         return data
 
-    def _fallback_parse(self, text: str) -> ParsedTravelRequirement:
-        destination = None
-        match = re.search(
-            r"去([\u4e00-\u9fa5A-Za-z]{2,20}?)(?:玩|旅行|旅游|[一二三四五六七八九十\d]+天)",
-            text,
-        )
-        if match:
-            destination = match.group(1)
-        day_match = re.search(r"([一二三四五六七八九十\d]+)天", text)
-        days = _parse_number(day_match.group(1)) if day_match else None
-        budget_match = re.search(r"预算[^\d]*(\d+)", text)
-        people_match = re.search(r"(\d+)个?人", text)
-        preferences = [word for word in ["美食", "火锅", "拍照", "亲子", "自然", "人文", "购物"] if word in text]
-        restrictions = [word for word in ["不吃辣", "少走路", "无障碍", "不要太赶"] if word in text]
-        missing = [field for field, value in {"destination": destination, "days": days}.items() if not value]
-        return ParsedTravelRequirement(
-            destination=destination,
-            days=days,
-            traveler_count=int(people_match.group(1)) if people_match else None,
-            budget_total=float(budget_match.group(1)) if budget_match else None,
-            preferences=preferences,
-            restrictions=restrictions,
-            pace="relaxed" if "轻松" in text or "不要太赶" in text else None,
-            missing_fields=missing,
-        )
-
-    def _fallback_plan(self, payload: GenerateItineraryRequest) -> dict[str, Any]:
-        days_count = (payload.end_date - payload.start_date).days + 1
-        must_go = payload.must_go[:]
-        days: list[dict[str, Any]] = []
-        for index in range(days_count):
-            current_date = payload.start_date + timedelta(days=index)
-            highlight = must_go[index % len(must_go)] if must_go else f"{payload.destination}经典景点"
-            relaxed = payload.pace in {"relaxed", "轻松"} or any("老人" in item or "小孩" in item for item in payload.restrictions)
-            items = [
-                {
-                    "title": "酒店/住处出发",
-                    "type": "transport",
-                    "start_time": "09:00:00" if relaxed else "08:30:00",
-                    "end_time": "09:30:00",
-                    "estimated_duration": 30,
-                    "estimated_cost": 30,
-                    "notes": "出发前确认天气、证件、预约和交通时间。",
-                    "tags": ["提醒"],
-                },
-                {
-                    "title": highlight,
-                    "type": "attraction",
-                    "start_time": "10:00:00",
-                    "end_time": "12:00:00",
-                    "estimated_duration": 120,
-                    "estimated_cost": 80,
-                    "notes": "用高德地图校验营业时间和实时路线。",
-                    "tags": payload.preferences[:3],
-                },
-                {
-                    "title": f"{payload.destination}本地特色午餐",
-                    "type": "restaurant",
-                    "start_time": "12:30:00",
-                    "end_time": "13:30:00",
-                    "estimated_duration": 60,
-                    "estimated_cost": 90 * payload.traveler_count,
-                    "notes": payload.food_preference or "优先选择评价稳定、排队可控的餐厅。",
-                    "tags": ["美食"],
-                },
-                {
-                    "title": f"{payload.destination}轻松散步/拍照路线",
-                    "type": "photo_spot",
-                    "start_time": "15:00:00",
-                    "end_time": "17:00:00",
-                    "estimated_duration": 120,
-                    "estimated_cost": 30,
-                    "notes": "根据体力可替换为咖啡馆或室内场馆。",
-                    "tags": ["拍照", "低强度"],
-                },
-                {
-                    "title": f"{payload.destination}晚餐与回酒店",
-                    "type": "restaurant",
-                    "start_time": "18:00:00",
-                    "end_time": "20:00:00",
-                    "estimated_duration": 120,
-                    "estimated_cost": 120 * payload.traveler_count,
-                    "notes": "预算守护模式下可改为人均 60 元以内餐厅。",
-                    "tags": ["餐饮"],
-                },
-            ]
-            days.append(
-                {
-                    "date": current_date,
-                    "day_index": index + 1,
-                    "summary": f"{payload.destination}第 {index + 1} 天：核心景点 + 美食 + 低强度路线",
-                    "estimated_cost": sum(item["estimated_cost"] for item in items),
-                    "estimated_distance": 8 if relaxed else 12,
-                    "notes": "该方案由本地规划器生成，建议接入 Kimi 和高德后进一步校验。",
-                    "items": items,
-                }
-            )
-        return {
-            "trip_title": f"{payload.destination}{days_count}日旅行计划",
-            "days": days,
-            "assumptions": ["未配置 Kimi 或模型未返回有效 JSON 时，使用本地规则生成初版计划。"],
-            "alternatives": {
-                "rainy_day": "把户外景点替换为博物馆、商场、展览和咖啡馆。",
-                "low_budget": "减少打车和高价餐厅，增加免费景点。",
-                "relaxed": "每日保留 1-2 个核心地点，中间安排休息。",
-                "compact": "压缩用餐与休息时间，增加同区域景点串联。",
-            },
-        }
-
-    def _fallback_chat(self, message: str) -> str:
-        if "轻松" in message or "太赶" in message:
-            return "可以把当天减少到 2 个核心地点，中午后安排 60-90 分钟休息，并把跨城区移动改成同区域路线。"
-        if "下雨" in message:
-            return "建议切换雨天方案：优先室内场馆、商场、咖啡馆和交通方便的餐厅，减少户外步行。"
-        if "预算" in message or "省钱" in message:
-            return "建议开启预算守护：下一餐控制在人均 60 元以内，市内交通优先地铁，保留免费或低门票景点。"
-        return "我可以根据你的偏好、预算、天气、当前位置和体力状态继续调整行程。"
-
     def _suggested_actions(self, message: str) -> list[str]:
         actions = []
         if "轻松" in message or "太赶" in message:
@@ -350,12 +237,3 @@ accommodation_preference, food_preference, transport_preference, pace, missing_f
         if "下雨" in message:
             actions.append("切换雨天方案")
         return actions
-
-
-def _parse_number(value: str) -> int | None:
-    if value.isdigit():
-        return int(value)
-    mapping = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
-    if value in mapping:
-        return mapping[value]
-    return None

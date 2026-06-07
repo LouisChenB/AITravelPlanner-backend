@@ -9,7 +9,6 @@ class ExportRequest(APIModel):
     include_budget: bool = True
     include_notes: bool = True
     style: str | None = None
-    async_export: bool = False
 
 
 class ExportJob(TimestampedModel):

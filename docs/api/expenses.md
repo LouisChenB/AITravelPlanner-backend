@@ -2,43 +2,33 @@
 
 ## GET `/trips/{trip_id}/expenses`
 
-获取费用列表。
+获取费用列表。需要 `view` 权限。
 
 ## POST `/trips/{trip_id}/expenses`
 
 新增费用。需要 `expense`、`edit` 或 `admin` 权限。
 
-```json
-{
-  "amount": 168,
-  "currency": "CNY",
-  "category": "food",
-  "paid_by": "user-id",
-  "participants": ["user-a", "user-b"],
-  "split_rule": "equal",
-  "note": "午饭"
-}
-```
+请求字段：`amount`、`currency`、`category`、`paid_by`、`participants`、`split_rule`、`split_detail`、`occurred_at`、`note`、`source`。
+
+`category` 支持：`transport`、`accommodation`、`food`、`ticket`、`shopping`、`other`。
+
+`split_rule` 支持：`equal`、`by_ratio`、`fixed`、`paid_by_one`。当前分摊汇总中，`by_ratio` 和 `fixed` 的详细配置会保存在 `split_detail`，汇总计算按参与人均摊处理。
 
 ## PATCH `/expenses/{expense_id}`
 
-更新费用。
+更新费用。需要 `expense`、`edit` 或 `admin` 权限。
 
 ## DELETE `/expenses/{expense_id}`
 
-删除费用。
+删除费用。需要 `expense`、`edit` 或 `admin` 权限。
 
 ## POST `/trips/{trip_id}/expenses/voice`
 
-语音记账。前端已识别时传 `transcript`；如传 `audio_base64`，后端会进入讯飞适配器。
+语音记账。可直接传 `transcript`，也可传 16k PCM 音频 Base64。音频转文字依赖科大讯飞，费用金额与分类结构化解析依赖 Kimi；任一外部服务未配置或未返回有效结果时直接返回错误。
 
-```json
-{"transcript": "刚才午饭花了 168，两个人平分"}
-```
+请求字段：`transcript`、`audio_base64`、`audio_format`、`audio_encoding`、`occurred_at`。
 
-## POST `/trips/{trip_id}/expenses/receipt`
-
-上传票据/截图。当前提供占位识别结果，生产可在服务层接入 OCR 或 Kimi Vision。
+如果同时缺少 `transcript` 和 `audio_base64`，返回 `validation_error`。
 
 ## GET `/trips/{trip_id}/expenses/analysis`
 

@@ -10,6 +10,28 @@ begin
 end;
 $$;
 
+create table if not exists public.auth_users (
+  id uuid primary key default gen_random_uuid(),
+  username text not null unique,
+  password_hash text not null,
+  nickname text,
+  avatar_url text,
+  disabled boolean not null default false,
+  last_login_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.auth_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.auth_users(id) on delete cascade,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  revoked_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 create table if not exists public.profiles (
   id uuid primary key,
   nickname text,
@@ -197,7 +219,7 @@ create table if not exists public.export_jobs (
   trip_id uuid not null references public.trips(id) on delete cascade,
   user_id uuid not null,
   export_type text not null,
-  status text not null default 'queued',
+  status text not null default 'running' check (status in ('running','completed','failed')),
   title text,
   file_url text,
   content text,
@@ -259,9 +281,10 @@ declare
   table_name text;
 begin
   foreach table_name in array array[
-    'profiles','travel_companions','trips','itinerary_days','itinerary_items',
-    'expenses','imported_contents','agent_memories','trip_collaborators',
-    'trip_versions','trip_comments','share_links','sync_events','export_jobs'
+    'auth_users','auth_sessions','profiles','travel_companions','trips',
+    'itinerary_days','itinerary_items','expenses','imported_contents',
+    'agent_memories','trip_collaborators','trip_versions','trip_comments',
+    'share_links','sync_events','export_jobs'
   ]
   loop
     execute format('alter table public.%I enable row level security', table_name);
@@ -273,6 +296,14 @@ begin
     );
   end loop;
 end $$;
+
+drop policy if exists auth_users_no_direct_access on public.auth_users;
+create policy auth_users_no_direct_access on public.auth_users
+for all using (false) with check (false);
+
+drop policy if exists auth_sessions_no_direct_access on public.auth_sessions;
+create policy auth_sessions_no_direct_access on public.auth_sessions
+for all using (false) with check (false);
 
 drop policy if exists profiles_owner_all on public.profiles;
 create policy profiles_owner_all on public.profiles
@@ -373,6 +404,9 @@ for all using (user_id = auth.uid() and public.trip_has_access(trip_id))
 with check (user_id = auth.uid() and public.trip_has_access(trip_id));
 
 create index if not exists idx_trips_owner on public.trips(owner_id);
+create index if not exists idx_auth_users_username on public.auth_users(username);
+create index if not exists idx_auth_sessions_token_hash on public.auth_sessions(token_hash);
+create index if not exists idx_auth_sessions_user on public.auth_sessions(user_id);
 create index if not exists idx_itinerary_days_trip on public.itinerary_days(trip_id);
 create index if not exists idx_itinerary_items_trip_day on public.itinerary_items(trip_id, day_id);
 create index if not exists idx_expenses_trip on public.expenses(trip_id);

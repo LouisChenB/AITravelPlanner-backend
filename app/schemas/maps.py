@@ -7,7 +7,6 @@ from app.schemas.common import APIModel, GeoPoint
 
 class PlaceSearchResponse(APIModel):
     provider: str
-    fallback: bool = False
     places: list[dict]
 
 
@@ -20,20 +19,17 @@ class RouteQuery(APIModel):
 
 class RouteResponse(APIModel):
     provider: str
-    fallback: bool = False
     routes: list[dict]
 
 
 class WeatherResponse(APIModel):
     provider: str
-    fallback: bool = False
     city: str
     weather: dict
 
 
 class GeocodeResponse(APIModel):
     provider: str
-    fallback: bool = False
     address: str | None = None
     location: GeoPoint | None = None
     raw: dict | None = None

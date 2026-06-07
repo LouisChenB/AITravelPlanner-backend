@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends
 
 from app.core.config import Settings, get_settings
 from app.core.security import CurrentUser
@@ -11,7 +11,6 @@ from app.schemas.expenses import (
     Expense,
     ExpenseCreate,
     ExpenseUpdate,
-    ReceiptExpenseResponse,
     SplitSummaryResponse,
     VoiceExpenseRequest,
 )
@@ -71,18 +70,6 @@ async def create_voice_expense(
     settings: Settings = Depends(get_settings),
 ) -> Expense:
     return await ExpenseService(db, settings).create_from_voice(user, trip_id, payload)
-
-
-@router.post("/trips/{trip_id}/expenses/receipt", response_model=ReceiptExpenseResponse)
-async def create_receipt_expense(
-    trip_id: str,
-    file: UploadFile = File(...),
-    user: CurrentUser = Depends(get_current_user),
-    db: Database = Depends(get_db),
-    settings: Settings = Depends(get_settings),
-) -> ReceiptExpenseResponse:
-    content = await file.read()
-    return await ExpenseService(db, settings).create_from_receipt(user, trip_id, file.filename or "receipt", content)
 
 
 @router.get("/trips/{trip_id}/expenses/analysis", response_model=BudgetAnalysisResponse)

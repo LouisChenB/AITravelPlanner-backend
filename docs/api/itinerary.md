@@ -8,58 +8,34 @@
 
 新增一天行程。需要 `edit` 权限。
 
-```json
-{
-  "date": "2026-05-01",
-  "day_index": 1,
-  "summary": "抵达与市区轻松游",
-  "estimated_cost": 800,
-  "estimated_distance": 8,
-  "notes": "提前预约热门餐厅"
-}
-```
+请求字段：`date`、`day_index`、`summary`、`estimated_cost`、`estimated_distance`、`notes`。
 
 ## PATCH `/itinerary/days/{day_id}`
 
-更新每日行程。
+更新每日行程。需要 `edit` 权限。
 
 ## DELETE `/itinerary/days/{day_id}`
 
-删除每日行程及其地点。
+删除每日行程及其地点。需要 `edit` 权限。
 
 ## POST `/itinerary/days/{day_id}/items`
 
-新增地点或活动。
+新增地点或活动。需要 `edit` 权限。
 
-```json
-{
-  "title": "宽窄巷子",
-  "type": "attraction",
-  "address": "成都市青羊区",
-  "start_time": "10:00:00",
-  "end_time": "12:00:00",
-  "estimated_duration": 120,
-  "estimated_cost": 0,
-  "source": "manual",
-  "tags": ["拍照", "美食"]
-}
-```
+请求字段：`title`、`type`、`address`、`latitude`、`longitude`、`start_time`、`end_time`、`estimated_duration`、`estimated_cost`、`transport_to_next`、`source`、`notes`、`tags`、`sort_order`。
+
+`type` 支持：`attraction`、`restaurant`、`hotel`、`shopping`、`transport`、`photo_spot`、`rest`、`activity`、`other`。
 
 ## PATCH `/itinerary/items/{item_id}`
 
-更新地点。
+更新地点。需要 `edit` 权限。
 
 ## DELETE `/itinerary/items/{item_id}`
 
-删除地点。
+删除地点。需要 `edit` 权限。
 
 ## POST `/trips/{trip_id}/itinerary/reorder`
 
-拖拽排序后提交地点顺序。
+拖拽排序后提交地点顺序。需要 `edit` 权限。
 
-```json
-{
-  "day_id": "uuid",
-  "item_ids": ["item-1", "item-2"]
-}
-```
+请求字段：`day_id`、`item_ids`。

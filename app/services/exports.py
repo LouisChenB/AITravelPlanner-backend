@@ -13,7 +13,6 @@ from app.core.config import Settings
 from app.core.security import CurrentUser
 from app.infrastructure.database import Database
 from app.infrastructure.storage import StorageService
-from app.infrastructure.tasks import task_queue
 from app.schemas.common import ExportType, PermissionLevel
 from app.schemas.exports import ExportJob, ExportRequest
 from app.services.expenses import ExpenseService
@@ -37,14 +36,11 @@ class ExportService:
                 "trip_id": trip_id,
                 "user_id": user.id,
                 "export_type": payload.export_type.value,
-                "status": "queued" if payload.async_export else "running",
+                "status": "running",
                 "title": payload.title,
             },
         )
         job = ExportJob(**row)
-        if payload.async_export:
-            task_queue.enqueue(lambda: self._finish_export(user, job.id, trip_id, payload))
-            return job
         return await self._finish_export(user, job.id, trip_id, payload)
 
     async def get_export(self, user: CurrentUser, export_id: str) -> ExportJob:

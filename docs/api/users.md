@@ -28,15 +28,7 @@
 
 新增同行人。
 
-```json
-{
-  "name": "妈妈",
-  "relation": "family",
-  "preferences": ["舒适", "自然风光"],
-  "restrictions": ["少走路"],
-  "notes": "午后需要休息"
-}
-```
+请求字段：`name`、`relation`、`preferences`、`restrictions`、`notes`。
 
 ## PATCH `/users/companions/{companion_id}`
 
@@ -54,14 +46,7 @@
 
 新增 AI 记忆。
 
-```json
-{
-  "memory_type": "preference",
-  "content": {"likes": ["自然风光"], "dislikes": ["排队"]},
-  "confidence": 0.8,
-  "source": "conversation"
-}
-```
+请求字段：`memory_type`、`content`、`confidence`、`source`。
 
 ## PATCH `/users/memories/{memory_id}`
 

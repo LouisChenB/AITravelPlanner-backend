@@ -81,7 +81,7 @@ class AgentChatResponse(APIModel):
 class DynamicAdjustRequest(APIModel):
     trip_id: str
     current_location: str | None = None
-    state: str | None = Field(default=None, examples=["有点累", "今天下雨", "预算超了"])
+    state: str | None = None
     instruction: str | None = None
 
 

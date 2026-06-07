@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -40,13 +39,6 @@ class ExportType(StrEnum):
     image_card = "image_card"
     calendar = "calendar"
     xiaohongshu = "xiaohongshu"
-
-
-class GenericTask(APIModel):
-    id: str
-    status: str
-    result: dict[str, Any] | None = None
-    error: str | None = None
 
 
 class GeoPoint(APIModel):

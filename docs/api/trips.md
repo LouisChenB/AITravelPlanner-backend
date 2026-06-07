@@ -13,24 +13,11 @@
 
 创建计划。
 
-```json
-{
-  "title": "成都 4 日旅行",
-  "destination": "成都",
-  "departure_city": "上海",
-  "start_date": "2026-05-01",
-  "end_date": "2026-05-04",
-  "traveler_count": 2,
-  "budget_total": 5000,
-  "status": "draft",
-  "style_tags": ["美食", "轻松"],
-  "pace": "relaxed"
-}
-```
+请求字段：`title`、`destination`、`departure_city`、`start_date`、`end_date`、`traveler_count`、`budget_total`、`status`、`style_tags`、`pace`。
 
 ## GET `/trips/{trip_id}`
 
-获取计划详情。
+获取计划详情。需要 `view` 权限。
 
 ## PATCH `/trips/{trip_id}`
 
@@ -42,12 +29,12 @@
 
 ## POST `/trips/{trip_id}/duplicate`
 
-复制历史计划，包含日程和地点项目。
+复制历史计划，包含日程和地点项目。需要原计划 `view` 权限，新计划归当前用户所有。
 
 ## GET `/trips/{trip_id}/versions`
 
-获取版本历史。
+获取版本历史。需要 `view` 权限。
 
 ## GET `/trips/{trip_id}/versions/compare?from_version=1&to_version=2`
 
-对比两个版本在预计费用、地点数量、预计距离上的差异。
+对比两个版本在预计费用、地点数量、预计距离上的差异。需要 `view` 权限。

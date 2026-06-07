@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 
 from app.core.config import Settings
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import ExternalServiceError, NotFoundError
 from app.core.security import CurrentUser
 from app.infrastructure.database import Database
 from app.schemas.common import PermissionLevel
@@ -34,9 +34,9 @@ class ImportService:
 
     async def parse_text(self, user: CurrentUser, trip_id: str, payload: ImportTextRequest) -> ImportParseResponse:
         await self.trips.get_trip(user, trip_id, PermissionLevel.edit)
-        parsed = await self._parse_with_kimi(payload.raw_text, payload.user_instruction) or self._fallback_parse(
-            payload.raw_text
-        )
+        parsed = await self._parse_with_kimi(payload.raw_text, payload.user_instruction)
+        if not parsed:
+            raise ExternalServiceError("Kimi", "未配置或未返回有效攻略解析结果")
         row = await self.db.insert(
             "imported_contents",
             {
@@ -61,7 +61,7 @@ class ImportService:
         fetched_text, fetch_note = await self._fetch_url_text(payload.source_url)
         raw_text = "\n\n".join(part for part in [fetched_text, payload.raw_text] if part).strip()
         if not raw_text:
-            raw_text = f"用户导入链接：{payload.source_url}。网页内容读取失败。"
+            raise ExternalServiceError("攻略抓取", fetch_note or "网页内容为空，无法解析导入内容")
         if fetch_note:
             raw_text = f"{raw_text}\n\n读取说明：{fetch_note}"
         text_payload = ImportTextRequest(
@@ -159,33 +159,6 @@ class ImportService:
             "credibility_notes": data.get("credibility_notes", []),
         }
 
-    def _fallback_parse(self, raw_text: str) -> dict[str, Any]:
-        pattern = (
-            r"([\u4e00-\u9fa5A-Za-z0-9·]{2,28}"
-            r"(?:公园|博物馆|寺|街|路|山|湖|酒店|民宿|火锅|餐厅|咖啡|景区|广场|古城|市场|机场|车站|基地))"
-        )
-        names = []
-        for match in re.finditer(pattern, raw_text):
-            name = match.group(1)
-            if name not in names:
-                names.append(name)
-        places = [
-            PlaceCandidate(
-                name=name,
-                type=_guess_place_type(name),
-                tags=["攻略导入"],
-                notes="由本地规则提取，建议用高德地图校验地址、营业时间和距离。",
-            )
-            for name in names[:30]
-        ]
-        lines = [line.strip() for line in re.split(r"[\n。；;]", raw_text) if line.strip()]
-        tips = [line for line in lines if any(word in line for word in ["预约", "排队", "避雷", "注意", "别去", "建议"])][:20]
-        credibility_notes = [
-            "未配置 Kimi 时使用本地规则抽取；地点名称可能需要人工确认。",
-            "攻略中的好吃、好拍、值得去属于主观评价，需要结合用户偏好判断。",
-        ]
-        return {"places": places, "tips": tips, "credibility_notes": credibility_notes}
-
     async def _fetch_url_text(self, url: str) -> tuple[str, str | None]:
         try:
             async with httpx.AsyncClient(
@@ -215,16 +188,6 @@ def _safe_item_type(value: str | None) -> ItineraryItemType:
         return ItineraryItemType(value or "other")
     except ValueError:
         return ItineraryItemType.other
-
-
-def _guess_place_type(name: str) -> ItineraryItemType:
-    if any(word in name for word in ["火锅", "餐厅", "咖啡"]):
-        return ItineraryItemType.restaurant
-    if any(word in name for word in ["酒店", "民宿"]):
-        return ItineraryItemType.hotel
-    if any(word in name for word in ["街", "市场", "广场"]):
-        return ItineraryItemType.shopping
-    return ItineraryItemType.attraction
 
 
 def _html_to_text(html: str) -> str:

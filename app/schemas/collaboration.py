@@ -37,7 +37,7 @@ class TripCollaborator(TimestampedModel):
 
 class CommentCreate(APIModel):
     body: str = Field(min_length=1, max_length=2000)
-    target_type: str | None = Field(default=None, examples=["trip", "day", "item", "expense"])
+    target_type: str | None = None
     target_id: str | None = None
 
 

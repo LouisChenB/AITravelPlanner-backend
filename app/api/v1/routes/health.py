@@ -19,5 +19,4 @@ async def ready(settings: Settings = Depends(get_settings)) -> dict:
         "supabase_configured": settings.supabase_configured,
         "kimi_configured": settings.kimi_configured,
         "amap_configured": settings.amap_configured,
-        "dev_auth_enabled": settings.dev_auth_enabled,
     }

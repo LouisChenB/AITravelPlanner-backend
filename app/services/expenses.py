@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from datetime import UTC, datetime
+from typing import Any
 
 from app.core.config import Settings
+from app.core.exceptions import ExternalServiceError
 from app.core.security import CurrentUser
 from app.infrastructure.database import Database
 from app.schemas.common import PermissionLevel
@@ -15,13 +16,12 @@ from app.schemas.expenses import (
     ExpenseCreate,
     ExpenseUpdate,
     MemberSettlement,
-    ReceiptExpenseResponse,
     SplitRule,
     SplitSummaryResponse,
     VoiceExpenseRequest,
 )
 from app.services.budget import BudgetService
-from app.services.external import SpeechClient
+from app.services.external import KimiClient, SpeechClient
 from app.services.itinerary import ItineraryService
 from app.services.trips import TripService
 
@@ -34,6 +34,7 @@ class ExpenseService:
         self.itinerary = ItineraryService(db)
         self.budget = BudgetService()
         self.speech = SpeechClient(settings)
+        self.kimi = KimiClient(settings)
 
     async def list_expenses(self, user: CurrentUser, trip_id: str) -> list[Expense]:
         await self.trips.get_trip(user, trip_id, PermissionLevel.view)
@@ -69,10 +70,14 @@ class ExpenseService:
     async def create_from_voice(self, user: CurrentUser, trip_id: str, payload: VoiceExpenseRequest) -> Expense:
         transcript = payload.transcript
         if not transcript and payload.audio_base64:
-            transcript = await self.speech.transcribe_base64(payload.audio_base64)
+            transcript = await self.speech.transcribe_base64(
+                payload.audio_base64,
+                audio_format=payload.audio_format,
+                encoding=payload.audio_encoding,
+            )
         if not transcript:
             raise ValueError("需要 transcript 或 audio_base64")
-        parsed = self._parse_expense_text(transcript)
+        parsed = await self._parse_expense_text(transcript)
         expense = ExpenseCreate(
             amount=parsed["amount"],
             category=parsed["category"],
@@ -81,29 +86,6 @@ class ExpenseService:
             occurred_at=payload.occurred_at,
         )
         return await self.create_expense(user, trip_id, expense)
-
-    async def create_from_receipt(
-        self, user: CurrentUser, trip_id: str, filename: str, content: bytes
-    ) -> ReceiptExpenseResponse:
-        del content
-        extracted = {
-            "merchant": filename.rsplit(".", 1)[0],
-            "amount": 1.0,
-            "category": ExpenseCategory.other.value,
-            "confidence": 0.2,
-            "note": "未接入 OCR 时使用占位金额，请用户确认后修改。",
-        }
-        expense = await self.create_expense(
-            user,
-            trip_id,
-            ExpenseCreate(
-                amount=extracted["amount"],
-                category=ExpenseCategory.other,
-                note=extracted["note"],
-                source="receipt",
-            ),
-        )
-        return ReceiptExpenseResponse(expense=expense, extracted=extracted)
 
     async def analyze_budget(self, user: CurrentUser, trip_id: str) -> BudgetAnalysisResponse:
         trip = await self.trips.get_trip(user, trip_id, PermissionLevel.view)
@@ -149,20 +131,34 @@ class ExpenseService:
             raise ValueError("费用记录不存在")
         return expense
 
-    def _parse_expense_text(self, text: str) -> dict:
-        amount_match = re.search(r"(\d+(?:\.\d+)?)", text)
-        if not amount_match:
-            raise ValueError("未从语音文本中识别到金额")
-        category = ExpenseCategory.other
-        category_keywords = {
-            ExpenseCategory.food: ["饭", "餐", "火锅", "咖啡", "奶茶", "午饭", "晚饭", "早餐"],
-            ExpenseCategory.transport: ["打车", "地铁", "公交", "车票", "机票", "高铁", "油费", "停车"],
-            ExpenseCategory.accommodation: ["酒店", "民宿", "住宿"],
-            ExpenseCategory.ticket: ["门票", "票", "演出"],
-            ExpenseCategory.shopping: ["买", "购物", "纪念品"],
-        }
-        for candidate, words in category_keywords.items():
-            if any(word in text for word in words):
-                category = candidate
-                break
-        return {"amount": float(amount_match.group(1)), "category": category}
+    async def _parse_expense_text(self, text: str) -> dict[str, Any]:
+        data = await self.kimi.chat_json(
+            "你是旅行记账结构化解析器，只能根据用户文本提取费用事实。",
+            f"""
+语音文本：{text}
+
+请返回 JSON：
+{{
+  "amount": 168.0,
+  "currency": "CNY",
+  "category": "transport|accommodation|food|ticket|shopping|other"
+}}
+如果文本中没有明确金额，返回 {{"amount": null, "category": "other"}}。
+""",
+        )
+        if not data:
+            raise ExternalServiceError("Kimi", "未配置或未返回有效语音记账解析结果")
+        try:
+            amount = float(data.get("amount"))
+        except (TypeError, ValueError) as exc:
+            raise ExternalServiceError("Kimi", "语音记账解析结果缺少有效金额") from exc
+        if amount <= 0:
+            raise ExternalServiceError("Kimi", "语音记账解析结果金额必须大于 0")
+        return {"amount": amount, "category": _safe_expense_category(data.get("category"))}
+
+
+def _safe_expense_category(value: Any) -> ExpenseCategory:
+    try:
+        return ExpenseCategory(str(value or ExpenseCategory.other.value))
+    except ValueError:
+        return ExpenseCategory.other

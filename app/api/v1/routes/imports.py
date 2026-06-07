@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends
 
 from app.core.config import Settings, get_settings
 from app.core.security import CurrentUser
@@ -9,7 +9,6 @@ from app.infrastructure.database import Database
 from app.schemas.imports import (
     ImportedContent,
     ImportParseResponse,
-    ImportPlatform,
     ImportTextRequest,
     ImportUrlRequest,
     MergeImportedContentRequest,
@@ -39,24 +38,6 @@ async def import_url(
     settings: Settings = Depends(get_settings),
 ) -> ImportParseResponse:
     return await ImportService(db, settings).parse_url(user, trip_id, payload)
-
-
-@router.post("/trips/{trip_id}/imports/screenshot", response_model=ImportParseResponse)
-async def import_screenshot(
-    trip_id: str,
-    file: UploadFile = File(...),
-    platform: ImportPlatform = ImportPlatform.xiaohongshu,
-    user: CurrentUser = Depends(get_current_user),
-    db: Database = Depends(get_db),
-    settings: Settings = Depends(get_settings),
-) -> ImportParseResponse:
-    await file.read()
-    payload = ImportTextRequest(
-        platform=platform,
-        raw_text=f"用户上传攻略截图：{file.filename or 'screenshot'}。当前后端未启用 OCR，请前端传入识别文本以提高准确率。",
-        user_instruction="截图导入占位记录",
-    )
-    return await ImportService(db, settings).parse_text(user, trip_id, payload)
 
 
 @router.get("/trips/{trip_id}/imports", response_model=list[ImportedContent])

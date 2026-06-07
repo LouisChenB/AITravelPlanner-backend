@@ -56,14 +56,11 @@ class Expense(TimestampedModel, ExpenseCreate):
 
 
 class VoiceExpenseRequest(APIModel):
-    transcript: str | None = Field(default=None, description="如果前端已完成语音识别，可直接传文本")
-    audio_base64: str | None = Field(default=None, description="可选，后端会调用讯飞识别")
+    transcript: str | None = Field(default=None, description="已转写的语音文本，可直接用于文字记账")
+    audio_base64: str | None = Field(default=None, description="16k PCM 音频 Base64，后端调用科大讯飞识别")
+    audio_format: str = "audio/L16;rate=16000"
+    audio_encoding: str = "raw"
     occurred_at: datetime | None = None
-
-
-class ReceiptExpenseResponse(APIModel):
-    expense: Expense
-    extracted: dict
 
 
 class BudgetCategoryAnalysis(APIModel):

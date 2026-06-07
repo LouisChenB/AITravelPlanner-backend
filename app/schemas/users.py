@@ -49,7 +49,7 @@ class TravelCompanion(TimestampedModel, TravelCompanionCreate):
 
 
 class AgentMemoryCreate(APIModel):
-    memory_type: str = Field(examples=["preference", "diet", "budget", "travel_style"])
+    memory_type: str
     content: dict[str, Any]
     confidence: float = Field(default=0.7, ge=0, le=1)
     source: str = "user"

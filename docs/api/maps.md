@@ -1,28 +1,32 @@
 # Maps API
 
-所有地图接口均需要登录。未配置高德 Key 时返回 `fallback=true`，前端可继续展示降级结果。
+所有地图接口均需要登录。未配置高德 Key 时返回外部服务错误。
 
-## GET `/maps/places/search?keywords=宽窄巷子&city=成都`
+## GET `/maps/places/search`
 
-地点搜索。
+地点搜索。查询参数：`keywords`、`city`。
 
-## GET `/maps/places/nearby?location=104.0668,30.5728&keywords=咖啡&radius=3000`
+## GET `/maps/places/nearby`
 
-周边搜索。
+周边搜索。查询参数：`location`、`keywords`、`radius`。
 
-## GET `/maps/routes?origin=104.06,30.57&destination=104.08,30.58&mode=walking&city=成都`
+`radius` 范围：100 到 50000 米，默认 3000。
 
-路线规划。`mode` 支持：
+## GET `/maps/routes`
+
+路线规划。查询参数：`origin`、`destination`、`mode`、`city`。`mode` 支持：
 
 - `walking`
 - `driving`
 - `transit`
 - `bicycling`
 
-## GET `/maps/weather?city=成都`
+## GET `/maps/weather`
 
-天气查询。
+天气查询。查询参数：`city`。
 
-## GET `/maps/geocode?address=成都市宽窄巷子&city=成都`
+## GET `/maps/geocode`
 
-地址解析。
+地址解析。查询参数：`address`、`city`。
+
+当前地图模块提供正向地址解析，不提供逆地址解析接口。
