@@ -2,11 +2,11 @@
 
 ## POST `/trips/{trip_id}/imports/text`
 
-导入小红书或其他攻略正文，提取地点、餐厅、酒店、拍照点、避坑提醒和可信度说明。
+导入攻略正文，提取地点、餐厅、酒店、拍照点、避坑提醒和可信度说明。
 
 ```json
 {
-  "platform": "xiaohongshu",
+  "platform": "other",
   "raw_text": "第一天去宽窄巷子，晚上吃火锅，熊猫基地需要早起...",
   "source_url": "https://example.com/post",
   "user_instruction": "帮我改成轻松版"
@@ -15,11 +15,11 @@
 
 ## POST `/trips/{trip_id}/imports/url`
 
-导入帖子链接。平台限制抓取时可同时传 `raw_text`。
+导入攻略链接。后端会尝试读取网页正文；如果目标站点限制读取，可同时传 `raw_text` 作为补充材料。
 
 ```json
 {
-  "platform": "xiaohongshu",
+  "platform": "other",
   "source_url": "https://example.com/post",
   "raw_text": "用户复制的正文"
 }

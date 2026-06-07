@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     dev_auth_enabled: bool = False
+    auth_username: str = "njuse"
+    auth_password: str = "njuse-human-machine"
+    auth_nickname: str = "NJUSE 旅行规划师"
     local_storage_dir: str = "/tmp/ai-travel-planner"
 
     supabase_url: str | None = None

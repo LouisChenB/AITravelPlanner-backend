@@ -1,11 +1,11 @@
 # AI 旅行规划师后端
 
-基于 `docs/requirements.md` 生成的 Python/FastAPI 后端，实现账号鉴权、AI 行程规划、地图与天气、外部攻略导入、费用预算、多人协作、版本历史、同步事件和导出分享等核心能力。
+基于 `docs/requirements.md` 生成的 Python/FastAPI 后端，实现用户名密码鉴权、AI 行程规划、地图与天气、外部攻略导入、费用预算、多人协作、版本历史、同步事件和导出分享等核心能力。
 
 ## 技术栈
 
 - Web 框架：FastAPI
-- 数据库与认证：Supabase Auth + Supabase PostgreSQL + Supabase Storage
+- 数据库与存储：Supabase PostgreSQL + Supabase Storage
 - AI：Kimi API
 - 地图/天气：高德开放平台 API
 - 语音：科大讯飞语音识别适配入口
@@ -35,13 +35,14 @@ pip install -e ".[dev]"
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-本地 `.env` 默认开启 `DEV_AUTH_ENABLED=true`。未配置 Supabase 时，可通过邮箱登录接口拿到 `dev:<email>` token，也可以直接使用：
+当前登录只支持用户名密码，默认账号如下：
 
 ```http
-Authorization: Bearer dev:demo@example.com
+POST /api/v1/auth/login
+{"username": "njuse", "password": "njuse-human-machine"}
 ```
 
-生产环境必须把 `DEV_AUTH_ENABLED=false`，并配置 Supabase、Kimi、高德和讯飞相关密钥。
+生产环境需要配置 Supabase、Kimi、高德和讯飞相关密钥。
 
 ## 数据库初始化
 
@@ -75,7 +76,7 @@ Authorization: Bearer dev:demo@example.com
 
 ## 常用流程
 
-1. `POST /api/v1/auth/email/signup` 或 Supabase 手机验证码登录。
+1. `POST /api/v1/auth/login` 获取登录态。
 2. `GET /api/v1/users/profile` 初始化用户资料。
 3. `POST /api/v1/agent/generate-itinerary` 根据旅行需求生成并保存行程。
 4. `GET /api/v1/trips/{trip_id}/itinerary` 查看地图/时间轴所需数据。
@@ -101,4 +102,3 @@ Authorization: Bearer dev:demo@example.com
 ruff check .
 pytest
 ```
-

@@ -1,28 +1,13 @@
 from __future__ import annotations
 
-from pydantic import EmailStr, Field
+from pydantic import Field
 
 from app.schemas.common import APIModel
 
 
-class EmailSignUpRequest(APIModel):
-    email: EmailStr
-    password: str = Field(min_length=8)
-    nickname: str | None = Field(default=None, max_length=40)
-
-
-class EmailLoginRequest(APIModel):
-    email: EmailStr
-    password: str = Field(min_length=8)
-
-
-class PhoneOtpRequest(APIModel):
-    phone: str = Field(min_length=6, max_length=32)
-
-
-class PhoneVerifyRequest(APIModel):
-    phone: str = Field(min_length=6, max_length=32)
-    token: str = Field(min_length=4, max_length=12)
+class UsernameLoginRequest(APIModel):
+    username: str = Field(min_length=1, max_length=40)
+    password: str = Field(min_length=1)
 
 
 class AuthTokenResponse(APIModel):

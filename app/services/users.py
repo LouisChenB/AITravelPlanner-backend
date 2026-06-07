@@ -24,9 +24,7 @@ class UserService:
             return UserProfile(**row)
         payload = {
             "id": user.id,
-            "email": str(user.email) if user.email else None,
-            "phone": user.phone,
-            "nickname": user.metadata.get("nickname") if user.metadata else None,
+            "nickname": user.nickname or user.username,
             "preferences": [],
             "dietary_restrictions": [],
         }

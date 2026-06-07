@@ -14,7 +14,7 @@ from app.services.agent import AgentService
 @pytest.mark.asyncio
 async def test_fallback_parse_requirement() -> None:
     service = AgentService(MemoryDatabase(), Settings(dev_auth_enabled=True))
-    user = CurrentUser(id="user-1", email="demo@example.com")
+    user = CurrentUser(id="user-1", username="njuse")
 
     result = await service.parse_requirement(
         user,
@@ -30,7 +30,7 @@ async def test_fallback_parse_requirement() -> None:
 async def test_fallback_generate_itinerary_persists_days() -> None:
     db = MemoryDatabase()
     service = AgentService(db, Settings(dev_auth_enabled=True))
-    user = CurrentUser(id="user-1", email="demo@example.com")
+    user = CurrentUser(id="user-1", username="njuse")
 
     result = await service.generate_itinerary(
         user,

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import EmailStr, Field
+from pydantic import Field
 
 from app.schemas.common import APIModel, TimestampedModel
 
@@ -13,8 +13,6 @@ class UserProfileBase(APIModel):
     avatar_url: str | None = None
     gender: str | None = Field(default=None, max_length=20)
     age_range: str | None = Field(default=None, max_length=30)
-    phone: str | None = None
-    email: EmailStr | None = None
     home_city: str | None = None
     default_departure_city: str | None = None
     preferences: list[str] = []

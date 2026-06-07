@@ -38,8 +38,6 @@ class CollaborationService:
             {
                 "trip_id": trip_id,
                 "user_id": payload.user_id,
-                "email": payload.email,
-                "phone": payload.phone,
                 "role": payload.role.value,
                 "permission": payload.permission.value,
                 "invited_at": datetime.now(UTC).isoformat(),

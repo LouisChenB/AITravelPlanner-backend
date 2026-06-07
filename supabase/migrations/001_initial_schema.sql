@@ -11,13 +11,11 @@ end;
 $$;
 
 create table if not exists public.profiles (
-  id uuid primary key references auth.users(id) on delete cascade,
+  id uuid primary key,
   nickname text,
   avatar_url text,
   gender text,
   age_range text,
-  phone text,
-  email text,
   home_city text,
   default_departure_city text,
   preferences jsonb not null default '[]'::jsonb,
@@ -29,7 +27,7 @@ create table if not exists public.profiles (
 
 create table if not exists public.travel_companions (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   name text not null,
   relation text,
   preferences jsonb not null default '[]'::jsonb,
@@ -41,7 +39,7 @@ create table if not exists public.travel_companions (
 
 create table if not exists public.trips (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references auth.users(id) on delete cascade,
+  owner_id uuid not null,
   title text not null,
   destination text not null,
   departure_city text,
@@ -96,7 +94,7 @@ create table if not exists public.itinerary_items (
 create table if not exists public.expenses (
   id uuid primary key default gen_random_uuid(),
   trip_id uuid not null references public.trips(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   amount numeric(12, 2) not null check (amount > 0),
   currency text not null default 'CNY',
   category text not null default 'other',
@@ -126,7 +124,7 @@ create table if not exists public.imported_contents (
 
 create table if not exists public.agent_memories (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   memory_type text not null,
   content jsonb not null,
   confidence numeric(4, 3) not null default 0.7 check (confidence >= 0 and confidence <= 1),
@@ -138,9 +136,7 @@ create table if not exists public.agent_memories (
 create table if not exists public.trip_collaborators (
   id uuid primary key default gen_random_uuid(),
   trip_id uuid not null references public.trips(id) on delete cascade,
-  user_id uuid references auth.users(id) on delete cascade,
-  email text,
-  phone text,
+  user_id text,
   role text not null default 'member' check (role in ('member','manager','owner')),
   permission text not null default 'view' check (permission in ('view','comment','expense','edit','admin')),
   invited_at timestamptz not null default now(),
@@ -164,7 +160,7 @@ create table if not exists public.trip_versions (
 create table if not exists public.trip_comments (
   id uuid primary key default gen_random_uuid(),
   trip_id uuid not null references public.trips(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   body text not null,
   target_type text,
   target_id uuid,
@@ -178,7 +174,7 @@ create table if not exists public.share_links (
   token text not null unique,
   permission text not null default 'view',
   expires_at timestamptz,
-  created_by uuid not null references auth.users(id) on delete cascade,
+  created_by uuid not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -186,7 +182,7 @@ create table if not exists public.share_links (
 create table if not exists public.sync_events (
   id uuid primary key default gen_random_uuid(),
   trip_id uuid not null references public.trips(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   entity_type text not null,
   entity_id uuid not null,
   operation text not null check (operation in ('create','update','delete')),
@@ -199,7 +195,7 @@ create table if not exists public.sync_events (
 create table if not exists public.export_jobs (
   id uuid primary key default gen_random_uuid(),
   trip_id uuid not null references public.trips(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null,
   export_type text not null,
   status text not null default 'queued',
   title text,

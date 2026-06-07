@@ -38,14 +38,7 @@ async def import_url(
     db: Database = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ImportParseResponse:
-    raw_text = payload.raw_text or f"用户导入链接：{payload.source_url}。平台可能限制抓取，请前端补充正文或截图。"
-    text_payload = ImportTextRequest(
-        platform=payload.platform,
-        source_url=payload.source_url,
-        raw_text=raw_text,
-        user_instruction=payload.user_instruction,
-    )
-    return await ImportService(db, settings).parse_text(user, trip_id, text_payload)
+    return await ImportService(db, settings).parse_url(user, trip_id, payload)
 
 
 @router.post("/trips/{trip_id}/imports/screenshot", response_model=ImportParseResponse)

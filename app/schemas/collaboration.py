@@ -16,8 +16,6 @@ class CollaboratorRole(StrEnum):
 
 class CollaboratorInvite(APIModel):
     user_id: str | None = None
-    email: str | None = None
-    phone: str | None = None
     role: CollaboratorRole = CollaboratorRole.member
     permission: PermissionLevel = PermissionLevel.view
 
@@ -31,8 +29,6 @@ class CollaboratorUpdate(APIModel):
 class TripCollaborator(TimestampedModel):
     trip_id: str
     user_id: str | None = None
-    email: str | None = None
-    phone: str | None = None
     role: CollaboratorRole
     permission: PermissionLevel
     invited_at: datetime | None = None

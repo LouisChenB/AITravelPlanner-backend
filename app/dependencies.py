@@ -25,5 +25,13 @@ async def get_current_user(
     settings: Settings = Depends(get_settings),
 ) -> CurrentUser:
     if not credentials or not credentials.credentials:
+        if settings.dev_auth_enabled:
+            return await AuthService(db, settings).development_user()
         raise UnauthorizedError()
-    return await AuthService(db, settings).current_user_from_token(credentials.credentials)
+    auth_service = AuthService(db, settings)
+    try:
+        return await auth_service.current_user_from_token(credentials.credentials)
+    except UnauthorizedError:
+        if settings.dev_auth_enabled:
+            return await auth_service.development_user()
+        raise

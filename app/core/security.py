@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict
 
 
 class CurrentUser(BaseModel):
     id: str
-    email: EmailStr | None = None
-    phone: str | None = None
+    username: str | None = None
+    nickname: str | None = None
     role: str = "authenticated"
     access_token: str | None = None
     metadata: dict = {}

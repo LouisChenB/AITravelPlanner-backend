@@ -14,6 +14,7 @@ class ImportPlatform(StrEnum):
     douyin = "douyin"
     bilibili = "bilibili"
     manual = "manual"
+    other = "other"
 
 
 class ImportTextRequest(APIModel):

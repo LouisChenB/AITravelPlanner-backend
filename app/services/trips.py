@@ -187,9 +187,7 @@ class TripService:
         matched = [
             row
             for row in collaborators
-            if row.get("user_id") == user.id
-            or (user.email and row.get("email") == str(user.email))
-            or (user.phone and row.get("phone") == user.phone)
+            if row.get("user_id") == user.id or (user.username and row.get("user_id") == user.username)
         ]
         if not matched:
             raise ForbiddenError()

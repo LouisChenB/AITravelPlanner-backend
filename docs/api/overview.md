@@ -5,18 +5,18 @@
 除健康检查和认证接口外，所有业务接口都需要：
 
 ```http
-Authorization: Bearer <supabase-access-token>
+Authorization: Bearer <access-token>
 ```
 
-本地开发若 `.env` 中 `DEV_AUTH_ENABLED=true`，可使用：
+当前登录入口：
 
 ```http
-Authorization: Bearer dev:demo@example.com
+POST /api/v1/auth/login
 ```
 
 ## 模块
 
-- `auth.md`：注册、登录、手机号验证码、退出、当前用户。
+- `auth.md`：用户名密码登录、退出、当前用户。
 - `users.md`：用户资料、同行人、AI 长期记忆。
 - `trips.md`：旅行计划、复制、归档、版本历史、版本对比。
 - `itinerary.md`：每日行程、地点项目、拖拽排序。
@@ -38,4 +38,3 @@ Authorization: Bearer dev:demo@example.com
   }
 }
 ```
-

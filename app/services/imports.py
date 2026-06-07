@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import re
+from html import unescape
 from typing import Any
+
+import httpx
 
 from app.core.config import Settings
 from app.core.exceptions import NotFoundError
@@ -12,6 +15,7 @@ from app.schemas.imports import (
     ImportedContent,
     ImportParseResponse,
     ImportTextRequest,
+    ImportUrlRequest,
     MergeImportedContentRequest,
 )
 from app.schemas.itinerary import ItineraryItemCreate, ItineraryItemType, PlaceCandidate
@@ -52,6 +56,21 @@ class ImportService:
             tips=parsed["tips"],
             credibility_notes=parsed["credibility_notes"],
         )
+
+    async def parse_url(self, user: CurrentUser, trip_id: str, payload: ImportUrlRequest) -> ImportParseResponse:
+        fetched_text, fetch_note = await self._fetch_url_text(payload.source_url)
+        raw_text = "\n\n".join(part for part in [fetched_text, payload.raw_text] if part).strip()
+        if not raw_text:
+            raw_text = f"用户导入链接：{payload.source_url}。网页内容读取失败。"
+        if fetch_note:
+            raw_text = f"{raw_text}\n\n读取说明：{fetch_note}"
+        text_payload = ImportTextRequest(
+            platform=payload.platform,
+            source_url=payload.source_url,
+            raw_text=raw_text[:12000],
+            user_instruction=payload.user_instruction,
+        )
+        return await self.parse_text(user, trip_id, text_payload)
 
     async def list_imports(self, user: CurrentUser, trip_id: str) -> list[ImportedContent]:
         await self.trips.get_trip(user, trip_id, PermissionLevel.view)
@@ -167,6 +186,29 @@ class ImportService:
         ]
         return {"places": places, "tips": tips, "credibility_notes": credibility_notes}
 
+    async def _fetch_url_text(self, url: str) -> tuple[str, str | None]:
+        try:
+            async with httpx.AsyncClient(
+                timeout=15.0,
+                follow_redirects=True,
+                headers={
+                    "User-Agent": (
+                        "Mozilla/5.0 AppleWebKit/537.36 "
+                        "(KHTML, like Gecko) AITravelPlanner/0.1 Safari/537.36"
+                    )
+                },
+            ) as client:
+                response = await client.get(url)
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            return "", f"后端无法读取该链接：{exc}"
+
+        text = response.text
+        content_type = response.headers.get("content-type", "")
+        if "html" not in content_type.lower():
+            return _normalize_text(text)[:10000], None
+        return _html_to_text(text)[:10000], None
+
 
 def _safe_item_type(value: str | None) -> ItineraryItemType:
     try:
@@ -183,3 +225,13 @@ def _guess_place_type(name: str) -> ItineraryItemType:
     if any(word in name for word in ["街", "市场", "广场"]):
         return ItineraryItemType.shopping
     return ItineraryItemType.attraction
+
+
+def _html_to_text(html: str) -> str:
+    text = re.sub(r"(?is)<(script|style|noscript|svg|canvas).*?>.*?</\1>", " ", html)
+    text = re.sub(r"(?s)<[^>]+>", " ", text)
+    return _normalize_text(unescape(text))
+
+
+def _normalize_text(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()

@@ -10,8 +10,7 @@
 
 ```json
 {
-  "user_id": "uuid",
-  "email": "friend@example.com",
+  "user_id": "friend-a",
   "role": "member",
   "permission": "edit"
 }
