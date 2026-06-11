@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import logging
 from io import BytesIO
 from pathlib import Path
 from textwrap import wrap
+from time import perf_counter
 
 from PIL import Image, ImageDraw, ImageFont
 from reportlab.pdfbase import pdfmetrics
@@ -18,6 +20,8 @@ from app.schemas.exports import ExportJob, ExportRequest
 from app.services.expenses import ExpenseService
 from app.services.itinerary import ItineraryService
 from app.services.trips import TripService
+
+audit_logger = logging.getLogger("audit.exports")
 
 
 class ExportService:
@@ -41,6 +45,16 @@ class ExportService:
             },
         )
         job = ExportJob(**row)
+        audit_logger.info(
+            "Export job started",
+            extra={
+                "event": "export.started",
+                "trip_id": trip_id,
+                "export_id": job.id,
+                "export_type": payload.export_type.value,
+                "user_id": user.id,
+            },
+        )
         return await self._finish_export(user, job.id, trip_id, payload)
 
     async def get_export(self, user: CurrentUser, export_id: str) -> ExportJob:
@@ -52,6 +66,7 @@ class ExportService:
     async def _finish_export(
         self, user: CurrentUser, job_id: str, trip_id: str, payload: ExportRequest
     ) -> ExportJob:
+        started_at = perf_counter()
         try:
             trip = await self.trips.get_trip(user, trip_id, PermissionLevel.view)
             itinerary = await self.itinerary.get_itinerary(user, trip_id)
@@ -82,8 +97,32 @@ class ExportService:
                 {"id": job_id},
                 {"status": "completed", "file_url": file_url, "content": content, "error": None},
             )
+            audit_logger.info(
+                "Export job completed",
+                extra={
+                    "event": "export.completed",
+                    "trip_id": trip_id,
+                    "export_id": job_id,
+                    "export_type": payload.export_type.value,
+                    "user_id": user.id,
+                    "duration_ms": round((perf_counter() - started_at) * 1000, 2),
+                    "has_file": bool(file_url),
+                },
+            )
             return ExportJob(**rows[0])
         except Exception as exc:
+            audit_logger.warning(
+                "Export job failed",
+                extra={
+                    "event": "export.failed",
+                    "trip_id": trip_id,
+                    "export_id": job_id,
+                    "export_type": payload.export_type.value,
+                    "user_id": user.id,
+                    "duration_ms": round((perf_counter() - started_at) * 1000, 2),
+                },
+                exc_info=(type(exc), exc, exc.__traceback__),
+            )
             rows = await self.db.update("export_jobs", {"id": job_id}, {"status": "failed", "error": str(exc)})
             return ExportJob(**rows[0])
 

@@ -7,6 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import UnauthorizedError
+from app.core.logging import bind_user_context
 from app.core.security import CurrentUser
 from app.infrastructure.database import Database, get_database
 from app.services.auth import AuthService
@@ -26,4 +27,6 @@ async def get_current_user(
 ) -> CurrentUser:
     if not credentials or not credentials.credentials:
         raise UnauthorizedError()
-    return await AuthService(db, settings).current_user_from_token(credentials.credentials)
+    user = await AuthService(db, settings).current_user_from_token(credentials.credentials)
+    bind_user_context(user.id)
+    return user

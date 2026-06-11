@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 
@@ -12,6 +13,8 @@ from app.schemas.auth import AuthTokenResponse, UsernameLoginRequest
 
 PASSWORD_HASH_SCHEME = "pbkdf2_sha256"
 PASSWORD_HASH_ITERATIONS = 260_000
+
+audit_logger = logging.getLogger("audit.auth")
 
 
 class AuthService:
@@ -25,6 +28,10 @@ class AuthService:
             payload.password,
             str(auth_user.get("password_hash") or ""),
         ):
+            audit_logger.warning(
+                "Login failed",
+                extra={"event": "auth.login_failed", "username": payload.username},
+            )
             raise UnauthorizedError("用户名或密码错误")
 
         token = secrets.token_urlsafe(32)
@@ -38,22 +45,57 @@ class AuthService:
             },
         )
         await self.db.update("auth_users", {"id": auth_user["id"]}, {"last_login_at": _isoformat(_utc_now())})
+        audit_logger.info(
+            "Login succeeded",
+            extra={
+                "event": "auth.login_succeeded",
+                "user_id": str(auth_user["id"]),
+                "username": str(auth_user.get("username") or ""),
+            },
+        )
         return self._token_response(auth_user, token)
 
     async def logout(self, access_token: str) -> dict:
+        token_hash = _hash_token(access_token)
+        session = await self.db.get("auth_sessions", {"token_hash": token_hash})
         await self.db.update(
             "auth_sessions",
-            {"token_hash": _hash_token(access_token)},
+            {"token_hash": token_hash},
             {"revoked_at": _isoformat(_utc_now())},
+        )
+        audit_logger.info(
+            "Logout requested",
+            extra={
+                "event": "auth.logout",
+                "user_id": str(session.get("user_id")) if session else None,
+                "session_found": bool(session),
+            },
         )
         return {"message": "已退出登录"}
 
     async def current_user_from_token(self, access_token: str) -> CurrentUser:
         session = await self.db.get("auth_sessions", {"token_hash": _hash_token(access_token)})
-        if not session or session.get("revoked_at") or _is_expired(str(session.get("expires_at") or "")):
+        if not session:
+            audit_logger.warning("Token authentication failed", extra={"event": "auth.token_invalid"})
+            raise UnauthorizedError()
+        if session.get("revoked_at"):
+            audit_logger.warning(
+                "Revoked token rejected",
+                extra={"event": "auth.token_revoked", "user_id": str(session.get("user_id") or "")},
+            )
+            raise UnauthorizedError()
+        if _is_expired(str(session.get("expires_at") or "")):
+            audit_logger.warning(
+                "Expired token rejected",
+                extra={"event": "auth.token_expired", "user_id": str(session.get("user_id") or "")},
+            )
             raise UnauthorizedError()
         auth_user = await self.db.get("auth_users", {"id": session.get("user_id")})
         if not auth_user or auth_user.get("disabled"):
+            audit_logger.warning(
+                "Token user rejected",
+                extra={"event": "auth.user_rejected", "user_id": str(session.get("user_id") or "")},
+            )
             raise UnauthorizedError()
         return self._current_user(auth_user, access_token)
 

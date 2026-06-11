@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -19,6 +20,8 @@ from app.schemas.collaboration import (
 )
 from app.schemas.common import PermissionLevel
 from app.services.trips import TripService
+
+audit_logger = logging.getLogger("audit.collaboration")
 
 
 class CollaborationService:
@@ -43,6 +46,16 @@ class CollaborationService:
                 "invited_at": datetime.now(UTC).isoformat(),
             },
         )
+        audit_logger.info(
+            "Collaborator invited",
+            extra={
+                "event": "collaboration.invite",
+                "trip_id": trip_id,
+                "actor_user_id": user.id,
+                "target_user_id": payload.user_id,
+                "permission": payload.permission.value,
+            },
+        )
         return TripCollaborator(**row)
 
     async def update_collaborator(
@@ -55,12 +68,32 @@ class CollaborationService:
             {"id": collaborator_id},
             payload.model_dump(mode="json", exclude_unset=True),
         )
+        audit_logger.info(
+            "Collaborator updated",
+            extra={
+                "event": "collaboration.update",
+                "trip_id": collaborator["trip_id"],
+                "actor_user_id": user.id,
+                "target_user_id": collaborator.get("user_id"),
+                "collaborator_id": collaborator_id,
+            },
+        )
         return TripCollaborator(**rows[0])
 
     async def delete_collaborator(self, user: CurrentUser, collaborator_id: str) -> dict:
         collaborator = await self._get_collaborator(collaborator_id)
         await self.trips.get_trip(user, collaborator["trip_id"], PermissionLevel.admin)
         await self.db.delete("trip_collaborators", {"id": collaborator_id})
+        audit_logger.info(
+            "Collaborator removed",
+            extra={
+                "event": "collaboration.delete",
+                "trip_id": collaborator["trip_id"],
+                "actor_user_id": user.id,
+                "target_user_id": collaborator.get("user_id"),
+                "collaborator_id": collaborator_id,
+            },
+        )
         return {"message": "已移除协作者"}
 
     async def list_comments(self, user: CurrentUser, trip_id: str) -> list[TripComment]:
@@ -85,6 +118,16 @@ class CollaborationService:
                 "created_by": user.id,
                 "token": str(uuid4()),
                 **payload.model_dump(mode="json"),
+            },
+        )
+        audit_logger.info(
+            "Share link created",
+            extra={
+                "event": "collaboration.share_link_created",
+                "trip_id": trip_id,
+                "actor_user_id": user.id,
+                "permission": payload.permission.value,
+                "expires_at": payload.expires_at,
             },
         )
         return ShareLink(**row)

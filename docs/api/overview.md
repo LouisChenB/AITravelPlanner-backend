@@ -54,7 +54,9 @@ GET /api/v1/ready
 
 ## 通用错误格式
 
-错误响应字段：`error.code`、`error.message`、`error.details`。
+错误响应字段：`error.code`、`error.message`、`error.details`、`error.request_id`。
+
+后端会为每个请求生成或透传 `X-Request-ID`，并在响应头和错误响应中返回该值。前端或排障系统应保留该 ID，用于关联后端结构化日志。
 
 常见错误码：
 

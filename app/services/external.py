@@ -9,6 +9,7 @@ import json
 import logging
 import re
 from email.utils import formatdate
+from time import perf_counter
 from typing import Any
 from urllib.parse import urlencode, urlparse
 
@@ -27,6 +28,10 @@ class KimiClient:
 
     async def chat_text(self, system_prompt: str, user_prompt: str) -> str | None:
         if not self.settings.kimi_configured:
+            logger.warning(
+                "External service unconfigured",
+                extra={"event": "external.unconfigured", "provider": "kimi", "operation": "chat_text"},
+            )
             return None
         payload = {
             "model": self.settings.kimi_model,
@@ -41,10 +46,46 @@ class KimiClient:
             "Content-Type": "application/json",
         }
         url = f"{self.settings.kimi_base_url.rstrip('/')}/chat/completions"
-        async with httpx.AsyncClient(timeout=self.settings.kimi_timeout_seconds) as client:
-            response = await client.post(url, json=payload, headers=headers)
+        started_at = perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=self.settings.kimi_timeout_seconds) as client:
+                response = await client.post(url, json=payload, headers=headers)
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "External request failed",
+                extra={
+                    "event": "external.request_failed",
+                    "provider": "kimi",
+                    "operation": "chat_text",
+                    "duration_ms": round((perf_counter() - started_at) * 1000, 2),
+                },
+                exc_info=(type(exc), exc, exc.__traceback__),
+            )
+            raise ExternalServiceError("Kimi", str(exc)) from exc
+        duration_ms = round((perf_counter() - started_at) * 1000, 2)
         if response.status_code >= 400:
+            logger.warning(
+                "External request returned error",
+                extra={
+                    "event": "external.request_error",
+                    "provider": "kimi",
+                    "operation": "chat_text",
+                    "status_code": response.status_code,
+                    "duration_ms": duration_ms,
+                },
+            )
             raise ExternalServiceError("Kimi", response.text, {"status_code": response.status_code})
+        logger.info(
+            "External request completed",
+            extra={
+                "event": "external.request",
+                "provider": "kimi",
+                "operation": "chat_text",
+                "status_code": response.status_code,
+                "duration_ms": duration_ms,
+                "model": self.settings.kimi_model,
+            },
+        )
         data = response.json()
         return data["choices"][0]["message"]["content"]
 
@@ -68,6 +109,10 @@ class AMapClient:
 
     async def search_places(self, keywords: str, city: str | None = None) -> dict:
         if not self.settings.amap_configured:
+            logger.warning(
+                "External service unconfigured",
+                extra={"event": "external.unconfigured", "provider": "amap", "operation": "search_places"},
+            )
             raise ExternalServiceError("高德地图", "未配置高德 Key，无法搜索地点")
         data = await self._get(
             "/v3/place/text",
@@ -77,6 +122,10 @@ class AMapClient:
 
     async def nearby(self, location: str, keywords: str | None = None, radius: int = 3000) -> dict:
         if not self.settings.amap_configured:
+            logger.warning(
+                "External service unconfigured",
+                extra={"event": "external.unconfigured", "provider": "amap", "operation": "nearby"},
+            )
             raise ExternalServiceError("高德地图", "未配置高德 Key，无法搜索周边地点")
         data = await self._get(
             "/v3/place/around",
@@ -86,6 +135,10 @@ class AMapClient:
 
     async def route(self, origin: str, destination: str, mode: str, city: str | None = None) -> dict:
         if not self.settings.amap_configured:
+            logger.warning(
+                "External service unconfigured",
+                extra={"event": "external.unconfigured", "provider": "amap", "operation": "route"},
+            )
             raise ExternalServiceError("高德地图", "未配置高德 Key，无法规划路线")
         path = {
             "walking": "/v3/direction/walking",
@@ -99,6 +152,10 @@ class AMapClient:
 
     async def geocode(self, address: str, city: str | None = None) -> dict:
         if not self.settings.amap_configured:
+            logger.warning(
+                "External service unconfigured",
+                extra={"event": "external.unconfigured", "provider": "amap", "operation": "geocode"},
+            )
             raise ExternalServiceError("高德地图", "未配置高德 Key，无法解析地址")
         data = await self._get("/v3/geocode/geo", {"address": address, "city": city})
         geocodes = data.get("geocodes") or []
@@ -110,6 +167,10 @@ class AMapClient:
 
     async def weather(self, city: str) -> dict:
         if not self.settings.amap_configured:
+            logger.warning(
+                "External service unconfigured",
+                extra={"event": "external.unconfigured", "provider": "amap", "operation": "weather"},
+            )
             raise ExternalServiceError("高德地图", "未配置高德 Key，无法查询天气")
         data = await self._get("/v3/weather/weatherInfo", {"city": city, "extensions": "all"})
         return {"provider": "amap", "city": city, "weather": data}
@@ -118,13 +179,58 @@ class AMapClient:
         params = {key: value for key, value in params.items() if value is not None}
         params["key"] = self.settings.amap_api_key
         url = f"{self.settings.amap_base_url.rstrip('/')}{path}"
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            response = await client.get(url, params=params)
+        started_at = perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                response = await client.get(url, params=params)
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "External request failed",
+                extra={
+                    "event": "external.request_failed",
+                    "provider": "amap",
+                    "operation": path,
+                    "duration_ms": round((perf_counter() - started_at) * 1000, 2),
+                },
+                exc_info=(type(exc), exc, exc.__traceback__),
+            )
+            raise ExternalServiceError("高德地图", str(exc)) from exc
+        duration_ms = round((perf_counter() - started_at) * 1000, 2)
         if response.status_code >= 400:
+            logger.warning(
+                "External request returned error",
+                extra={
+                    "event": "external.request_error",
+                    "provider": "amap",
+                    "operation": path,
+                    "status_code": response.status_code,
+                    "duration_ms": duration_ms,
+                },
+            )
             raise ExternalServiceError("高德地图", response.text, {"status_code": response.status_code})
         data = response.json()
         if str(data.get("status", "1")) == "0":
+            logger.warning(
+                "External request returned business error",
+                extra={
+                    "event": "external.business_error",
+                    "provider": "amap",
+                    "operation": path,
+                    "duration_ms": duration_ms,
+                    "info": data.get("info", "请求失败"),
+                },
+            )
             raise ExternalServiceError("高德地图", data.get("info", "请求失败"), data)
+        logger.info(
+            "External request completed",
+            extra={
+                "event": "external.request",
+                "provider": "amap",
+                "operation": path,
+                "status_code": response.status_code,
+                "duration_ms": duration_ms,
+            },
+        )
         return data
 
 
@@ -140,6 +246,10 @@ class SpeechClient:
         encoding: str = "raw",
     ) -> str:
         if not self.settings.iflytek_configured:
+            logger.warning(
+                "External service unconfigured",
+                extra={"event": "external.unconfigured", "provider": "iflytek", "operation": "transcribe"},
+            )
             raise ExternalServiceError("科大讯飞语音识别", "未配置讯飞 AppID、API Key 或 API Secret")
         try:
             audio = base64.b64decode(audio_base64, validate=True)
@@ -150,6 +260,7 @@ class SpeechClient:
 
         transcript_parts: dict[int, str] = {}
         websocket_url = self._authorized_url()
+        started_at = perf_counter()
         try:
             async with websockets.connect(
                 websocket_url,
@@ -160,15 +271,53 @@ class SpeechClient:
                 await self._send_audio(websocket, audio, audio_format=audio_format, encoding=encoding)
                 await asyncio.wait_for(receiver, timeout=self.settings.iflytek_iat_timeout_seconds)
         except ExternalServiceError:
+            logger.warning(
+                "External request returned error",
+                extra={
+                    "event": "external.request_error",
+                    "provider": "iflytek",
+                    "operation": "transcribe",
+                    "duration_ms": round((perf_counter() - started_at) * 1000, 2),
+                },
+            )
             raise
         except TimeoutError as exc:
+            logger.warning(
+                "External request timed out",
+                extra={
+                    "event": "external.timeout",
+                    "provider": "iflytek",
+                    "operation": "transcribe",
+                    "duration_ms": round((perf_counter() - started_at) * 1000, 2),
+                },
+            )
             raise ExternalServiceError("科大讯飞语音识别", "识别超时") from exc
         except Exception as exc:
+            logger.warning(
+                "External request failed",
+                extra={
+                    "event": "external.request_failed",
+                    "provider": "iflytek",
+                    "operation": "transcribe",
+                    "duration_ms": round((perf_counter() - started_at) * 1000, 2),
+                },
+                exc_info=(type(exc), exc, exc.__traceback__),
+            )
             raise ExternalServiceError("科大讯飞语音识别", str(exc)) from exc
 
         transcript = "".join(transcript_parts[index] for index in sorted(transcript_parts)).strip()
         if not transcript:
             raise ExternalServiceError("科大讯飞语音识别", "未返回识别文本")
+        logger.info(
+            "External request completed",
+            extra={
+                "event": "external.request",
+                "provider": "iflytek",
+                "operation": "transcribe",
+                "duration_ms": round((perf_counter() - started_at) * 1000, 2),
+                "audio_bytes": len(audio),
+            },
+        )
         return transcript
 
     async def _send_audio(

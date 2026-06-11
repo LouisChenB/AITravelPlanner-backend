@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import logging
+from time import perf_counter
 from urllib.parse import urljoin
 
 import httpx
 
 from app.core.config import Settings
 from app.core.exceptions import ExternalServiceError
+
+logger = logging.getLogger(__name__)
 
 
 class StorageService:
@@ -31,10 +35,51 @@ class StorageService:
             "Content-Type": content_type,
             "x-upsert": "true",
         }
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(url, headers=headers, content=content)
+        started_at = perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.post(url, headers=headers, content=content)
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "Storage upload failed",
+                extra={
+                    "event": "storage.upload_failed",
+                    "provider": "supabase_storage",
+                    "path": path,
+                    "content_type": content_type,
+                    "content_bytes": len(content),
+                    "duration_ms": round((perf_counter() - started_at) * 1000, 2),
+                },
+                exc_info=(type(exc), exc, exc.__traceback__),
+            )
+            raise ExternalServiceError("Supabase Storage", str(exc)) from exc
+        duration_ms = round((perf_counter() - started_at) * 1000, 2)
         if response.status_code >= 400:
+            logger.warning(
+                "Storage upload returned error",
+                extra={
+                    "event": "storage.upload_error",
+                    "provider": "supabase_storage",
+                    "path": path,
+                    "content_type": content_type,
+                    "content_bytes": len(content),
+                    "status_code": response.status_code,
+                    "duration_ms": duration_ms,
+                },
+            )
             raise ExternalServiceError("Supabase Storage", response.text, {"status_code": response.status_code})
+        logger.info(
+            "Storage upload completed",
+            extra={
+                "event": "storage.upload",
+                "provider": "supabase_storage",
+                "path": path,
+                "content_type": content_type,
+                "content_bytes": len(content),
+                "status_code": response.status_code,
+                "duration_ms": duration_ms,
+            },
+        )
         return urljoin(
             self.settings.supabase_url.rstrip("/") + "/",
             f"storage/v1/object/public/{self.settings.supabase_storage_bucket}/{path}",

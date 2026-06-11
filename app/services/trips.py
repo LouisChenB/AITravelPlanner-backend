@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import Any
 
@@ -25,6 +26,8 @@ PERMISSION_RANK = {
     PermissionLevel.edit: 4,
     PermissionLevel.admin: 5,
 }
+
+audit_logger = logging.getLogger("audit.permission")
 
 
 class TripService:
@@ -190,9 +193,31 @@ class TripService:
             if row.get("user_id") == user.id or (user.username and row.get("user_id") == user.username)
         ]
         if not matched:
+            audit_logger.warning(
+                "Trip permission denied",
+                extra={
+                    "event": "permission.denied",
+                    "trip_id": trip.id,
+                    "required_permission": permission.value,
+                    "user_id": user.id,
+                    "username": user.username,
+                    "reason": "not_collaborator",
+                },
+            )
             raise ForbiddenError()
         best = max(PERMISSION_RANK[PermissionLevel(row["permission"])] for row in matched)
         if best < PERMISSION_RANK[permission]:
+            audit_logger.warning(
+                "Trip permission denied",
+                extra={
+                    "event": "permission.denied",
+                    "trip_id": trip.id,
+                    "required_permission": permission.value,
+                    "user_id": user.id,
+                    "username": user.username,
+                    "reason": "insufficient_permission",
+                },
+            )
             raise ForbiddenError()
 
     async def _build_snapshot(self, trip_id: str) -> dict[str, Any]:

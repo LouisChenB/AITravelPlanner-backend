@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+from time import perf_counter
 from typing import Any, Protocol
 from urllib.parse import urljoin
 
@@ -7,6 +9,8 @@ import httpx
 
 from app.core.config import Settings
 from app.core.exceptions import ExternalServiceError
+
+logger = logging.getLogger(__name__)
 
 
 class Database(Protocol):
@@ -113,14 +117,66 @@ class SupabaseDatabase:
             "Content-Type": "application/json",
         }
         merged_headers.update(headers or {})
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.request(method, url, params=params, json=json, headers=merged_headers)
+        started_at = perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                response = await client.request(method, url, params=params, json=json, headers=merged_headers)
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "Database request failed",
+                extra={
+                    "event": "database.request_failed",
+                    "provider": "supabase",
+                    "method": method,
+                    "table": table,
+                    "duration_ms": round((perf_counter() - started_at) * 1000, 2),
+                },
+                exc_info=(type(exc), exc, exc.__traceback__),
+            )
+            raise ExternalServiceError("Supabase", str(exc)) from exc
+        duration_ms = round((perf_counter() - started_at) * 1000, 2)
         if response.status_code >= 400:
+            logger.warning(
+                "Database request returned error",
+                extra={
+                    "event": "database.request_error",
+                    "provider": "supabase",
+                    "method": method,
+                    "table": table,
+                    "status_code": response.status_code,
+                    "duration_ms": duration_ms,
+                },
+            )
             raise ExternalServiceError("Supabase", response.text, {"status_code": response.status_code})
         if not response.content:
+            logger.debug(
+                "Database request completed",
+                extra={
+                    "event": "database.request",
+                    "provider": "supabase",
+                    "method": method,
+                    "table": table,
+                    "status_code": response.status_code,
+                    "duration_ms": duration_ms,
+                    "row_count": 0,
+                },
+            )
             return []
         data = response.json()
-        return data if isinstance(data, list) else [data]
+        rows = data if isinstance(data, list) else [data]
+        logger.debug(
+            "Database request completed",
+            extra={
+                "event": "database.request",
+                "provider": "supabase",
+                "method": method,
+                "table": table,
+                "status_code": response.status_code,
+                "duration_ms": duration_ms,
+                "row_count": len(rows),
+            },
+        )
+        return rows
 
 def get_database(settings: Settings) -> Database:
     if not settings.supabase_configured:
