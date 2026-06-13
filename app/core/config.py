@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_format: str = "json"
     allowed_origins: str = ""
+    disable_auth: bool = False
 
     auth_token_ttl_seconds: int = 86400
 
@@ -24,6 +25,12 @@ class Settings(BaseSettings):
     kimi_base_url: str = "https://api.moonshot.cn/v1"
     kimi_model: str = "moonshot-v1-32k"
     kimi_timeout_seconds: float = 45.0
+
+    llm_provider: str = "kimi"
+    qwen_api_key: str | None = None
+    qwen_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    qwen_model: str = "qwen-max"
+    qwen_timeout_seconds: float = 45.0
 
     amap_api_key: str | None = None
     amap_base_url: str = "https://restapi.amap.com"
@@ -53,6 +60,36 @@ class Settings(BaseSettings):
     @property
     def kimi_configured(self) -> bool:
         return bool(self.kimi_api_key)
+
+    @property
+    def llm_configured(self) -> bool:
+        if self.llm_provider.lower() == "qwen":
+            return bool(self.qwen_api_key)
+        return bool(self.kimi_api_key)
+
+    @property
+    def llm_api_key(self) -> str | None:
+        if self.llm_provider.lower() == "qwen":
+            return self.qwen_api_key
+        return self.kimi_api_key
+
+    @property
+    def llm_base_url(self) -> str:
+        if self.llm_provider.lower() == "qwen":
+            return self.qwen_base_url
+        return self.kimi_base_url
+
+    @property
+    def llm_model(self) -> str:
+        if self.llm_provider.lower() == "qwen":
+            return self.qwen_model
+        return self.kimi_model
+
+    @property
+    def llm_timeout_seconds(self) -> float:
+        if self.llm_provider.lower() == "qwen":
+            return self.qwen_timeout_seconds
+        return self.kimi_timeout_seconds
 
     @property
     def amap_configured(self) -> bool:

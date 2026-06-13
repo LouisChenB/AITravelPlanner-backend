@@ -22,11 +22,22 @@ async def get_db(settings: Settings = Depends(get_settings)) -> AsyncGenerator[D
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Database = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> CurrentUser:
+    if settings.disable_auth:
+        user = CurrentUser(
+            id="00000000-0000-0000-0000-000000000001",
+            username="dev",
+            nickname="本地体验用户",
+            role="authenticated",
+            access_token="dev-token",
+            metadata={"auth_disabled": True},
+        )
+        bind_user_context(user.id)
+        return user
     if not credentials or not credentials.credentials:
         raise UnauthorizedError()
+    db = get_database(settings)
     user = await AuthService(db, settings).current_user_from_token(credentials.credentials)
     bind_user_context(user.id)
     return user

@@ -36,13 +36,21 @@ class ItineraryService:
         ]
         return ItineraryResponse(trip_id=trip_id, days=result)
 
-    async def create_day(self, user: CurrentUser, trip_id: str, payload: ItineraryDayCreate) -> ItineraryDay:
+    async def create_day(
+        self,
+        user: CurrentUser,
+        trip_id: str,
+        payload: ItineraryDayCreate,
+        *,
+        save_version: bool = True,
+    ) -> ItineraryDay:
         await self.trips.get_trip(user, trip_id, PermissionLevel.edit)
         row = await self.db.insert(
             "itinerary_days",
             {"trip_id": trip_id, **payload.model_dump(mode="json")},
         )
-        await self.trips.save_version(user, trip_id, "新增每日行程")
+        if save_version:
+            await self.trips.save_version(user, trip_id, "新增每日行程")
         return ItineraryDay(**row)
 
     async def update_day(self, user: CurrentUser, day_id: str, payload: ItineraryDayUpdate) -> ItineraryDay:
@@ -64,14 +72,22 @@ class ItineraryService:
         await self.trips.save_version(user, day["trip_id"], "删除每日行程")
         return {"message": "已删除每日行程"}
 
-    async def create_item(self, user: CurrentUser, day_id: str, payload: ItineraryItemCreate) -> ItineraryItem:
+    async def create_item(
+        self,
+        user: CurrentUser,
+        day_id: str,
+        payload: ItineraryItemCreate,
+        *,
+        save_version: bool = True,
+    ) -> ItineraryItem:
         day = await self._get_day(day_id)
         await self.trips.get_trip(user, day["trip_id"], PermissionLevel.edit)
         row = await self.db.insert(
             "itinerary_items",
             {"trip_id": day["trip_id"], "day_id": day_id, **payload.model_dump(mode="json")},
         )
-        await self.trips.save_version(user, day["trip_id"], "新增行程地点")
+        if save_version:
+            await self.trips.save_version(user, day["trip_id"], "新增行程地点")
         return ItineraryItem(**row)
 
     async def update_item(self, user: CurrentUser, item_id: str, payload: ItineraryItemUpdate) -> ItineraryItem:

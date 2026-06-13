@@ -14,6 +14,7 @@ from typing import Any
 from urllib.parse import urlencode, urlparse
 
 import httpx
+from httpx import TimeoutException
 import websockets
 
 from app.core.config import Settings
@@ -26,80 +27,113 @@ class KimiClient:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
-    async def chat_text(self, system_prompt: str, user_prompt: str) -> str | None:
-        if not self.settings.kimi_configured:
+    async def chat_text(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        *,
+        max_tokens: int | None = None,
+    ) -> str | None:
+        provider = self.settings.llm_provider.lower()
+        provider_name = "Qwen" if provider == "qwen" else "Kimi"
+        if not self.settings.llm_configured:
             logger.warning(
                 "External service unconfigured",
-                extra={"event": "external.unconfigured", "provider": "kimi", "operation": "chat_text"},
+                extra={"event": "external.unconfigured", "provider": provider, "operation": "chat_text"},
             )
             return None
         payload = {
-            "model": self.settings.kimi_model,
+            "model": self.settings.llm_model,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": 0.3,
         }
+        if max_tokens:
+            payload["max_tokens"] = max_tokens
         headers = {
-            "Authorization": f"Bearer {self.settings.kimi_api_key}",
+            "Authorization": f"Bearer {self.settings.llm_api_key}",
             "Content-Type": "application/json",
         }
-        url = f"{self.settings.kimi_base_url.rstrip('/')}/chat/completions"
+        url = f"{self.settings.llm_base_url.rstrip('/')}/chat/completions"
         started_at = perf_counter()
         try:
-            async with httpx.AsyncClient(timeout=self.settings.kimi_timeout_seconds) as client:
+            async with httpx.AsyncClient(timeout=self.settings.llm_timeout_seconds) as client:
                 response = await client.post(url, json=payload, headers=headers)
-        except httpx.HTTPError as exc:
+        except TimeoutException as exc:
             logger.warning(
-                "External request failed",
+                "External request timed out",
                 extra={
-                    "event": "external.request_failed",
-                    "provider": "kimi",
+                    "event": "external.request_timeout",
+                    "provider": provider,
                     "operation": "chat_text",
                     "duration_ms": round((perf_counter() - started_at) * 1000, 2),
                 },
                 exc_info=(type(exc), exc, exc.__traceback__),
             )
-            raise ExternalServiceError("Kimi", str(exc)) from exc
+            raise ExternalServiceError(
+                provider_name,
+                "模型响应超时，请缩短出行天数或稍后重试",
+                {"timeout_seconds": self.settings.llm_timeout_seconds},
+            ) from exc
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "External request failed",
+                extra={
+                    "event": "external.request_failed",
+                    "provider": provider,
+                    "operation": "chat_text",
+                    "duration_ms": round((perf_counter() - started_at) * 1000, 2),
+                },
+                exc_info=(type(exc), exc, exc.__traceback__),
+            )
+            raise ExternalServiceError(provider_name, str(exc)) from exc
         duration_ms = round((perf_counter() - started_at) * 1000, 2)
         if response.status_code >= 400:
             logger.warning(
                 "External request returned error",
                 extra={
                     "event": "external.request_error",
-                    "provider": "kimi",
+                    "provider": provider,
                     "operation": "chat_text",
                     "status_code": response.status_code,
                     "duration_ms": duration_ms,
                 },
             )
-            raise ExternalServiceError("Kimi", response.text, {"status_code": response.status_code})
+            raise ExternalServiceError(provider_name, response.text, {"status_code": response.status_code})
         logger.info(
             "External request completed",
             extra={
                 "event": "external.request",
-                "provider": "kimi",
+                "provider": provider,
                 "operation": "chat_text",
                 "status_code": response.status_code,
                 "duration_ms": duration_ms,
-                "model": self.settings.kimi_model,
+                "model": self.settings.llm_model,
             },
         )
         data = response.json()
         return data["choices"][0]["message"]["content"]
 
-    async def chat_json(self, system_prompt: str, user_prompt: str) -> dict[str, Any] | None:
+    async def chat_json(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        *,
+        max_tokens: int | None = None,
+    ) -> dict[str, Any] | None:
         text = await self.chat_text(
             system_prompt + "\n请只返回 JSON，不要返回 Markdown 说明。",
             user_prompt,
+            max_tokens=max_tokens,
         )
         if text is None:
             return None
         try:
             return json.loads(_extract_json(text))
         except json.JSONDecodeError as exc:
-            logger.warning("Kimi JSON parse failed: %s; content=%s", exc, text[:500])
+            logger.warning("LLM JSON parse failed: %s; content=%s", exc, text[:500])
             return None
 
 

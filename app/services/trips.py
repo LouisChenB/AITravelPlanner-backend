@@ -34,14 +34,21 @@ class TripService:
     def __init__(self, db: Database) -> None:
         self.db = db
 
-    async def create_trip(self, user: CurrentUser, payload: TripCreate) -> Trip:
+    async def create_trip(
+        self,
+        user: CurrentUser,
+        payload: TripCreate,
+        *,
+        save_version: bool = True,
+    ) -> Trip:
         self._validate_dates(payload.start_date, payload.end_date)
         row = await self.db.insert(
             "trips",
             {"owner_id": user.id, **payload.model_dump(mode="json")},
         )
         trip = Trip(**row)
-        await self.save_version(user, trip.id, "创建计划")
+        if save_version:
+            await self.save_version(user, trip.id, "创建计划")
         return trip
 
     async def list_trips(

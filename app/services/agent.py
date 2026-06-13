@@ -84,39 +84,44 @@ accommodation_preference, food_preference, transport_preference, pace, missing_f
                 style_tags=payload.style_tags or payload.preferences,
                 pace=payload.pace,
             ),
+            save_version=False,
         )
 
         for day_plan in plan["days"]:
-            day = await self.itinerary.create_day(
-                user,
-                trip.id,
-                ItineraryDayCreate(
-                    date=day_plan["date"],
-                    day_index=day_plan["day_index"],
-                    summary=day_plan.get("summary"),
-                    estimated_cost=day_plan.get("estimated_cost"),
-                    estimated_distance=day_plan.get("estimated_distance"),
-                    notes=day_plan.get("notes"),
-                ),
+            day_payload = ItineraryDayCreate(
+                date=day_plan["date"],
+                day_index=day_plan["day_index"],
+                summary=day_plan.get("summary"),
+                estimated_cost=day_plan.get("estimated_cost"),
+                estimated_distance=day_plan.get("estimated_distance"),
+                notes=day_plan.get("notes"),
+            )
+            day = await self.db.insert(
+                "itinerary_days",
+                {"trip_id": trip.id, **day_payload.model_dump(mode="json")},
             )
             for index, item_plan in enumerate(day_plan.get("items", [])):
-                await self.itinerary.create_item(
-                    user,
-                    day.id,
-                    ItineraryItemCreate(
-                        title=item_plan["title"],
-                        type=ItineraryItemType(item_plan.get("type", "other")),
-                        address=item_plan.get("address"),
-                        start_time=item_plan.get("start_time"),
-                        end_time=item_plan.get("end_time"),
-                        estimated_duration=item_plan.get("estimated_duration"),
-                        estimated_cost=item_plan.get("estimated_cost"),
-                        transport_to_next=item_plan.get("transport_to_next"),
-                        source=item_plan.get("source", "agent"),
-                        notes=item_plan.get("notes"),
-                        tags=item_plan.get("tags", []),
-                        sort_order=index,
-                    ),
+                item_payload = ItineraryItemCreate(
+                    title=item_plan["title"],
+                    type=ItineraryItemType(item_plan.get("type", "other")),
+                    address=item_plan.get("address"),
+                    start_time=item_plan.get("start_time"),
+                    end_time=item_plan.get("end_time"),
+                    estimated_duration=item_plan.get("estimated_duration"),
+                    estimated_cost=item_plan.get("estimated_cost"),
+                    transport_to_next=item_plan.get("transport_to_next"),
+                    source=item_plan.get("source", "agent"),
+                    notes=item_plan.get("notes"),
+                    tags=item_plan.get("tags", []),
+                    sort_order=index,
+                )
+                await self.db.insert(
+                    "itinerary_items",
+                    {
+                        "trip_id": trip.id,
+                        "day_id": day["id"],
+                        **item_payload.model_dump(mode="json"),
+                    },
                 )
 
         itinerary = await self.itinerary.get_itinerary(user, trip.id)
@@ -200,9 +205,10 @@ accommodation_preference, food_preference, transport_preference, pace, missing_f
 
     async def _generate_with_kimi(self, payload: GenerateItineraryRequest) -> dict[str, Any] | None:
         data = await self.kimi.chat_json(
-            "你是资深旅行规划 Agent，需要生成可执行、低幻觉、可落库的 JSON 行程。",
+            "你是资深旅行规划 Agent，需要生成可执行、低幻觉、可落库的精简 JSON 行程。",
             f"""
 需求：{payload.model_dump(mode="json")}
+请严格控制长度：每天最多 4 个 items，总 items 最多 16 个；notes 每项不超过 35 个中文字符。
 请按如下 JSON 返回：
 {{
   "trip_title": "标题",
@@ -223,6 +229,7 @@ accommodation_preference, food_preference, transport_preference, pace, missing_f
   "alternatives": {{"rainy_day": "", "low_budget": "", "relaxed": "", "compact": ""}}
 }}
 """,
+            max_tokens=3500,
         )
         if not data or not data.get("days"):
             return None
