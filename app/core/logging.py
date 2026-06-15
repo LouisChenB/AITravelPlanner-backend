@@ -5,7 +5,8 @@ import json
 import logging
 import sys
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 _request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("request_id", default=None)
@@ -50,26 +51,47 @@ _SENSITIVE_KEYWORDS = (
 )
 _MAX_STRING_LENGTH = 1000
 _MAX_SEQUENCE_ITEMS = 20
+_DEFAULT_LOG_TIMEZONE = timezone(timedelta(hours=8))
+_NOISY_THIRD_PARTY_LOGGERS = ("watchfiles", "watchfiles.main")
 
 
-def configure_logging(level: str, log_format: str = "json") -> None:
-    handler = logging.StreamHandler(sys.stdout)
+def configure_logging(
+    level: str,
+    log_format: str = "json",
+    log_file_path: str | None = "logs/app.log",
+) -> None:
+    formatter: logging.Formatter
     if log_format.lower() == "text":
-        handler.setFormatter(
-            ContextFormatter("%(asctime)s %(levelname)s [%(name)s] %(request_id)s %(user_id)s %(message)s")
+        formatter = ContextFormatter(
+            "%(asctime)s %(levelname)s [%(name)s] %(request_id)s %(user_id)s %(message)s"
         )
     else:
-        handler.setFormatter(JsonFormatter())
+        formatter = JsonFormatter()
+
+    handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
+    if log_file_path:
+        path = Path(log_file_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(logging.FileHandler(path, encoding="utf-8-sig"))
+
+    for handler in handlers:
+        handler.setFormatter(formatter)
 
     root = logging.getLogger()
+    for existing_handler in root.handlers:
+        existing_handler.close()
     root.handlers.clear()
-    root.addHandler(handler)
+    for handler in handlers:
+        root.addHandler(handler)
     root.setLevel(_log_level(level))
 
     for logger_name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         logger = logging.getLogger(logger_name)
         logger.handlers.clear()
         logger.propagate = True
+
+    for logger_name in _NOISY_THIRD_PARTY_LOGGERS:
+        logging.getLogger(logger_name).setLevel(logging.WARNING)
 
 
 def bind_request_context(
@@ -119,6 +141,12 @@ def sanitize_log_value(value: Any) -> Any:
 
 
 class ContextFormatter(logging.Formatter):
+    def formatTime(self, record: logging.LogRecord, datefmt: str | None = None) -> str:
+        created = datetime.fromtimestamp(record.created, _DEFAULT_LOG_TIMEZONE)
+        if datefmt:
+            return created.strftime(datefmt)
+        return created.isoformat(timespec="milliseconds")
+
     def format(self, record: logging.LogRecord) -> str:
         record.request_id = getattr(record, "request_id", None) or _request_id.get() or "-"
         record.user_id = getattr(record, "user_id", None) or _user_id.get() or "-"
@@ -130,7 +158,7 @@ class JsonFormatter(logging.Formatter):
         request_id = getattr(record, "request_id", None) or _request_id.get()
         user_id = getattr(record, "user_id", None) or _user_id.get()
         data: dict[str, Any] = {
-            "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
+            "timestamp": datetime.fromtimestamp(record.created, _DEFAULT_LOG_TIMEZONE).isoformat(),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),

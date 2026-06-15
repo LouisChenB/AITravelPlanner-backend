@@ -25,7 +25,7 @@ error_logger = logging.getLogger("app.errors")
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    configure_logging(settings.log_level, settings.log_format)
+    configure_logging(settings.log_level, settings.log_format, settings.log_file_path)
 
     app = FastAPI(
         title=settings.app_name,

@@ -130,10 +130,18 @@ class KimiClient:
         )
         if text is None:
             return None
+        logger.info(
+            "LLM raw response content: %s",
+            text,
+            extra={
+                "event": "external.llm_raw_response",
+                "provider": self.settings.llm_provider.lower(),
+            },
+        )
         try:
             return json.loads(_extract_json(text))
         except json.JSONDecodeError as exc:
-            logger.warning("LLM JSON parse failed: %s; content=%s", exc, text[:500])
+            logger.warning("LLM JSON parse failed: %s; content=%s", exc, text)
             return None
 
 

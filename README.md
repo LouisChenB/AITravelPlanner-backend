@@ -73,7 +73,7 @@ python -c "from app.services.auth import hash_password; print(hash_password(inpu
 
 ## 日志与追踪
 
-后端默认输出 JSON 结构化日志，可通过 `LOG_LEVEL` 控制级别，通过 `LOG_FORMAT=text` 切换为文本格式。每个请求都会生成或透传 `X-Request-ID`，响应头和错误响应中会返回同一个 ID，便于前端报错与后端日志关联。
+后端默认输出 JSON 结构化日志，时间戳使用东八区，并同时写入 `logs/app.log`。本地日志文件使用带 BOM 的 UTF-8，方便 Windows 工具直接显示中文。可通过 `LOG_LEVEL` 控制级别，通过 `LOG_FORMAT=text` 切换为文本格式，通过 `LOG_FILE_PATH` 调整或关闭本地日志文件。每个请求都会生成或透传 `X-Request-ID`，响应头和错误响应中会返回同一个 ID，便于前端报错与后端日志关联。
 
 日志覆盖请求完成、业务异常、未处理异常、认证审计、权限拒绝、协作权限变更、导出任务、Supabase/Storage 和 Kimi/高德/讯飞外部调用。日志只记录必要元数据，避免记录密码、token、API Key、音频内容和完整用户输入。
 

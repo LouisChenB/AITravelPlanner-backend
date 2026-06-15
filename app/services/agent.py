@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import json
+import logging
+import re
 from typing import Any
 from uuid import uuid4
+
+from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.core.exceptions import ExternalServiceError
@@ -33,6 +38,25 @@ from app.services.itinerary import ItineraryService
 from app.services.trips import TripService
 from app.services.users import UserService
 
+logger = logging.getLogger(__name__)
+
+_LIST_REQUIREMENT_FIELDS = (
+    "population",
+    "preferences",
+    "restrictions",
+    "must_go",
+    "avoid",
+    "missing_fields",
+)
+_OPTIONAL_TEXT_REQUIREMENT_FIELDS = (
+    "destination",
+    "departure_city",
+    "accommodation_preference",
+    "food_preference",
+    "transport_preference",
+    "pace",
+)
+
 
 class AgentService:
     def __init__(self, db: Database, settings: Settings) -> None:
@@ -58,7 +82,22 @@ accommodation_preference, food_preference, transport_preference, pace, missing_f
 """,
         )
         if data:
-            return ParsedTravelRequirement(**data)
+            _log_full_llm_response("agent.parse_requirement.llm_response", data)
+            normalized = _normalize_parsed_requirement_data(data)
+            try:
+                return ParsedTravelRequirement(**normalized)
+            except ValidationError as exc:
+                logger.warning(
+                    "LLM parse requirement validation failed: %s; response=%s",
+                    exc,
+                    json.dumps(data, ensure_ascii=False, default=str),
+                    extra={"event": "agent.parse_requirement.validation_failed"},
+                )
+                raise ExternalServiceError(
+                    "Kimi",
+                    "返回的需求解析结果结构不合法",
+                    {"validation_errors": exc.errors()},
+                ) from exc
         raise ExternalServiceError("Kimi", "未配置或未返回有效需求解析结果")
 
     async def generate_itinerary(
@@ -244,3 +283,94 @@ accommodation_preference, food_preference, transport_preference, pace, missing_f
         if "下雨" in message:
             actions.append("切换雨天方案")
         return actions
+
+
+def _log_full_llm_response(event: str, data: dict[str, Any]) -> None:
+    logger.info(
+        "LLM response content: %s",
+        json.dumps(data, ensure_ascii=False, default=str),
+        extra={"event": event},
+    )
+
+
+def _normalize_parsed_requirement_data(data: dict[str, Any]) -> dict[str, Any]:
+    normalized = dict(data)
+    for field in _LIST_REQUIREMENT_FIELDS:
+        normalized[field] = _normalize_string_list(normalized.get(field))
+    for field in _OPTIONAL_TEXT_REQUIREMENT_FIELDS:
+        normalized[field] = _normalize_optional_text(normalized.get(field))
+    for field in ("start_date", "end_date"):
+        normalized[field] = _normalize_date_value(normalized.get(field))
+    for field in ("days", "traveler_count"):
+        normalized[field] = _normalize_positive_int(normalized.get(field))
+    normalized["budget_total"] = _normalize_non_negative_float(normalized.get("budget_total"))
+    return normalized
+
+
+def _normalize_string_list(value: Any) -> list[str]:
+    if value is None or value == "":
+        return []
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    if isinstance(value, str):
+        return [item.strip() for item in re.split(r"[,，、;；]", value) if item.strip()]
+    return [str(value).strip()] if str(value).strip() else []
+
+
+def _normalize_optional_text(value: Any) -> str | None:
+    if isinstance(value, list):
+        items = [str(item).strip() for item in value if str(item).strip()]
+        return "、".join(items) if items else None
+    value = _blank_to_none(value)
+    if value is None:
+        return None
+    return str(value).strip() or None
+
+
+def _blank_to_none(value: Any) -> Any:
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+def _normalize_date_value(value: Any) -> Any:
+    value = _blank_to_none(value)
+    if not isinstance(value, str):
+        return value
+    match = re.fullmatch(r"(\d{4})年(\d{1,2})月(\d{1,2})日?", value.strip())
+    if match:
+        year, month, day = match.groups()
+        return f"{year}-{int(month):02d}-{int(day):02d}"
+    return value
+
+
+def _normalize_positive_int(value: Any) -> int | None:
+    value = _blank_to_none(value)
+    if value is None:
+        return None
+    if isinstance(value, str):
+        match = re.search(r"\d+", value)
+        if not match:
+            return None
+        value = match.group()
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 1 else None
+
+
+def _normalize_non_negative_float(value: Any) -> float | None:
+    value = _blank_to_none(value)
+    if value is None:
+        return None
+    if isinstance(value, str):
+        match = re.search(r"\d+(?:\.\d+)?", value)
+        if not match:
+            return None
+        value = match.group()
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0 else None
