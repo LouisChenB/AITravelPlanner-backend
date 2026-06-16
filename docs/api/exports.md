@@ -23,6 +23,7 @@
 - `calendar` 返回 ICS 文本到 `content`。
 - `xiaohongshu` 返回小红书文案到 `content`。
 - `pdf` 和 `image_card` 上传到 Supabase Storage，成功后返回 `file_url`，失败时返回 `status: "failed"` 和 `error`。
+- `pdf` 和 `image_card` 依赖 `SUPABASE_STORAGE_BUCKET` 对应的公开 Storage bucket；默认 migration 会创建 `travel-exports`。
 - `style` 字段会被接收，但当前导出模板尚未使用该字段。
 
 ## GET `/exports/{export_id}`

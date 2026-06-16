@@ -1,5 +1,10 @@
 create extension if not exists pgcrypto;
 
+insert into storage.buckets (id, name, public)
+values ('travel-exports', 'travel-exports', true)
+on conflict (id) do update
+set public = excluded.public;
+
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql

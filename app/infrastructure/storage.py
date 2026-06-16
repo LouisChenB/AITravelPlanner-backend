@@ -55,6 +55,14 @@ class StorageService:
             raise ExternalServiceError("Supabase Storage", str(exc)) from exc
         duration_ms = round((perf_counter() - started_at) * 1000, 2)
         if response.status_code >= 400:
+            error_message = response.text
+            error_details = {"status_code": response.status_code}
+            if "Bucket not found" in response.text:
+                error_message = (
+                    f"Storage bucket {self.settings.supabase_storage_bucket} 不存在，"
+                    "请先在 Supabase Storage 中创建该 bucket，或修正 SUPABASE_STORAGE_BUCKET"
+                )
+                error_details["bucket"] = self.settings.supabase_storage_bucket
             logger.warning(
                 "Storage upload returned error",
                 extra={
@@ -67,7 +75,7 @@ class StorageService:
                     "duration_ms": duration_ms,
                 },
             )
-            raise ExternalServiceError("Supabase Storage", response.text, {"status_code": response.status_code})
+            raise ExternalServiceError("Supabase Storage", error_message, error_details)
         logger.info(
             "Storage upload completed",
             extra={

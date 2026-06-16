@@ -68,7 +68,7 @@ POST /api/v1/auth/login
 -- supabase/migrations/001_initial_schema.sql
 ```
 
-迁移会创建认证用户表、认证会话表、业务表、版本表、同步事件表、导出任务表、RLS 策略和索引。后端默认通过 service role 调用 PostgREST，并在服务层再次校验计划所有者/协作者权限。
+迁移会创建认证用户表、认证会话表、业务表、版本表、同步事件表、导出任务表、`travel-exports` Storage bucket、RLS 策略和索引。后端默认通过 service role 调用 PostgREST，并在服务层再次校验计划所有者/协作者权限。
 
 新增用户时，先生成密码哈希，再写入 `auth_users.password_hash`：
 
