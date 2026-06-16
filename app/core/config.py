@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     disable_auth: bool = False
 
     auth_token_ttl_seconds: int = 86400
+    auth_user_cache_ttl_seconds: float = 5.0
 
     supabase_url: str | None = None
     supabase_anon_key: str | None = None

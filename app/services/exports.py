@@ -33,7 +33,7 @@ class ExportService:
         self.itinerary = ItineraryService(db)
 
     async def create_export(self, user: CurrentUser, trip_id: str, payload: ExportRequest) -> ExportJob:
-        await self.trips.get_trip(user, trip_id, PermissionLevel.view)
+        trip = await self.trips.get_trip(user, trip_id, PermissionLevel.view)
         row = await self.db.insert(
             "export_jobs",
             {
@@ -55,7 +55,7 @@ class ExportService:
                 "user_id": user.id,
             },
         )
-        return await self._finish_export(user, job.id, trip_id, payload)
+        return await self._finish_export(user.id, job.id, trip, payload)
 
     async def get_export(self, user: CurrentUser, export_id: str) -> ExportJob:
         row = await self.db.get("export_jobs", {"id": export_id, "user_id": user.id})
@@ -64,13 +64,13 @@ class ExportService:
         return ExportJob(**row)
 
     async def _finish_export(
-        self, user: CurrentUser, job_id: str, trip_id: str, payload: ExportRequest
+        self, user_id: str, job_id: str, trip, payload: ExportRequest
     ) -> ExportJob:
         started_at = perf_counter()
+        trip_id = trip.id
         try:
-            trip = await self.trips.get_trip(user, trip_id, PermissionLevel.view)
-            itinerary = await self.itinerary.get_itinerary(user, trip_id)
-            expenses = await ExpenseService(self.db, self.settings).list_expenses(user, trip_id)
+            itinerary = await self.itinerary.get_trip_itinerary(trip_id)
+            expenses = await ExpenseService.list_trip_expenses(self.db, trip_id)
             markdown = self._markdown(trip, itinerary, expenses, payload)
             file_url = None
             content = markdown
@@ -104,7 +104,7 @@ class ExportService:
                     "trip_id": trip_id,
                     "export_id": job_id,
                     "export_type": payload.export_type.value,
-                    "user_id": user.id,
+                    "user_id": user_id,
                     "duration_ms": round((perf_counter() - started_at) * 1000, 2),
                     "has_file": bool(file_url),
                 },
@@ -118,7 +118,7 @@ class ExportService:
                     "trip_id": trip_id,
                     "export_id": job_id,
                     "export_type": payload.export_type.value,
-                    "user_id": user.id,
+                    "user_id": user_id,
                     "duration_ms": round((perf_counter() - started_at) * 1000, 2),
                 },
                 exc_info=(type(exc), exc, exc.__traceback__),

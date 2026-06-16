@@ -38,7 +38,11 @@ class ExpenseService:
 
     async def list_expenses(self, user: CurrentUser, trip_id: str) -> list[Expense]:
         await self.trips.get_trip(user, trip_id, PermissionLevel.view)
-        rows = await self.db.select("expenses", {"trip_id": trip_id}, order_by="occurred_at.desc")
+        return await self.list_trip_expenses(self.db, trip_id)
+
+    @staticmethod
+    async def list_trip_expenses(db: Database, trip_id: str) -> list[Expense]:
+        rows = await db.select("expenses", {"trip_id": trip_id}, order_by="occurred_at.desc")
         return [Expense(**row) for row in rows]
 
     async def create_expense(self, user: CurrentUser, trip_id: str, payload: ExpenseCreate) -> Expense:
@@ -89,13 +93,13 @@ class ExpenseService:
 
     async def analyze_budget(self, user: CurrentUser, trip_id: str) -> BudgetAnalysisResponse:
         trip = await self.trips.get_trip(user, trip_id, PermissionLevel.view)
-        itinerary = await self.itinerary.get_itinerary(user, trip_id)
-        expenses = await self.list_expenses(user, trip_id)
+        itinerary = await self.itinerary.get_trip_itinerary(trip_id)
+        expenses = await self.list_trip_expenses(self.db, trip_id)
         return self.budget.analyze(trip, expenses, itinerary)
 
     async def split_summary(self, user: CurrentUser, trip_id: str) -> SplitSummaryResponse:
         await self.trips.get_trip(user, trip_id, PermissionLevel.view)
-        expenses = await self.list_expenses(user, trip_id)
+        expenses = await self.list_trip_expenses(self.db, trip_id)
         paid: dict[str, float] = defaultdict(float)
         should_pay: dict[str, float] = defaultdict(float)
         for expense in expenses:

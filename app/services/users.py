@@ -9,14 +9,23 @@ from app.schemas.users import (
     TravelCompanion,
     TravelCompanionCreate,
     TravelCompanionUpdate,
+    UserBootstrapResponse,
     UserProfile,
     UserProfileUpdate,
 )
+from app.services.trips import TripService
 
 
 class UserService:
     def __init__(self, db: Database) -> None:
         self.db = db
+        self.trips = TripService(db)
+
+    async def get_bootstrap(self, user: CurrentUser) -> UserBootstrapResponse:
+        profile = await self.get_or_create_profile(user)
+        memories = await self.list_memories(user)
+        trips = await self.trips.list_trips(user)
+        return UserBootstrapResponse(profile=profile, memories=memories, trips=trips)
 
     async def get_or_create_profile(self, user: CurrentUser) -> UserProfile:
         row = await self.db.get("profiles", {"id": user.id})

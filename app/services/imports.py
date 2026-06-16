@@ -16,11 +16,11 @@ from app.schemas.imports import (
     ImportParseResponse,
     ImportTextRequest,
     ImportUrlRequest,
+    MergeImportedContentPreviewRequest,
     MergeImportedContentRequest,
 )
 from app.schemas.itinerary import ItineraryItemCreate, ItineraryItemType, PlaceCandidate
 from app.services.external import KimiClient
-from app.services.itinerary import ItineraryService
 from app.services.trips import TripService
 
 
@@ -30,7 +30,6 @@ class ImportService:
         self.settings = settings
         self.kimi = KimiClient(settings)
         self.trips = TripService(db)
-        self.itinerary = ItineraryService(db)
 
     async def parse_text(self, user: CurrentUser, trip_id: str, payload: ImportTextRequest) -> ImportParseResponse:
         await self.trips.get_trip(user, trip_id, PermissionLevel.edit)
@@ -58,19 +57,33 @@ class ImportService:
         )
 
     async def parse_url(self, user: CurrentUser, trip_id: str, payload: ImportUrlRequest) -> ImportParseResponse:
+        await self.trips.get_trip(user, trip_id, PermissionLevel.edit)
         fetched_text, fetch_note = await self._fetch_url_text(payload.source_url)
         raw_text = "\n\n".join(part for part in [fetched_text, payload.raw_text] if part).strip()
         if not raw_text:
             raise ExternalServiceError("攻略抓取", fetch_note or "网页内容为空，无法解析导入内容")
         if fetch_note:
             raw_text = f"{raw_text}\n\n读取说明：{fetch_note}"
-        text_payload = ImportTextRequest(
+        parsed = await self._parse_with_kimi(raw_text[:12000], payload.user_instruction)
+        if not parsed:
+            raise ExternalServiceError("Kimi", "未配置或未返回有效攻略解析结果")
+        imported = ImportedContent(
+            id="url-preview",
+            trip_id=trip_id,
             platform=payload.platform,
             source_url=payload.source_url,
-            raw_text=raw_text[:12000],
-            user_instruction=payload.user_instruction,
+            raw_text=None,
+            extracted_places=[place.model_dump(mode="json") for place in parsed["places"]],
+            extracted_tips=parsed["tips"],
+            credibility_notes=parsed["credibility_notes"],
+            is_persisted=False,
         )
-        return await self.parse_text(user, trip_id, text_payload)
+        return ImportParseResponse(
+            imported_content=imported,
+            places=parsed["places"],
+            tips=parsed["tips"],
+            credibility_notes=parsed["credibility_notes"],
+        )
 
     async def list_imports(self, user: CurrentUser, trip_id: str) -> list[ImportedContent]:
         await self.trips.get_trip(user, trip_id, PermissionLevel.view)
@@ -89,29 +102,73 @@ class ImportService:
         if not imported:
             raise NotFoundError("导入内容")
         places = imported.get("extracted_places") or []
-        if payload.selected_place_names:
-            selected = set(payload.selected_place_names)
+        return await self._merge_places(
+            user=user,
+            trip_id=trip_id,
+            places=places,
+            target_day_id=payload.target_day_id,
+            selected_place_names=payload.selected_place_names,
+            instruction=payload.instruction,
+            source=f"import:{import_id}",
+            version_note="合并导入内容",
+        )
+
+    async def merge_import_preview(
+        self,
+        user: CurrentUser,
+        trip_id: str,
+        payload: MergeImportedContentPreviewRequest,
+    ) -> dict:
+        await self.trips.get_trip(user, trip_id, PermissionLevel.edit)
+        places = [place.model_dump(mode="json") for place in payload.places]
+        return await self._merge_places(
+            user=user,
+            trip_id=trip_id,
+            places=places,
+            target_day_id=payload.target_day_id,
+            selected_place_names=payload.selected_place_names,
+            instruction=payload.instruction,
+            source="import:preview",
+            version_note="合并 URL 导入预览",
+        )
+
+    async def _merge_places(
+        self,
+        *,
+        user: CurrentUser,
+        trip_id: str,
+        places: list[dict[str, Any]],
+        target_day_id: str | None,
+        selected_place_names: list[str] | None,
+        instruction: str | None,
+        source: str,
+        version_note: str,
+    ) -> dict:
+        if selected_place_names:
+            selected = set(selected_place_names)
             places = [place for place in places if place.get("name") in selected]
         if not places:
             return {"message": "没有可合并的地点", "created_items": []}
-        day_id = payload.target_day_id or await self._first_day_id(trip_id)
+        day_id = target_day_id or await self._first_day_id(trip_id)
+        day = await self._get_trip_day(day_id, trip_id)
         created = []
         for index, place in enumerate(places):
-            item = await self.itinerary.create_item(
-                user,
-                day_id,
-                ItineraryItemCreate(
-                    title=place.get("name", "导入地点"),
-                    type=ItineraryItemType(place.get("type", "other")),
-                    address=place.get("address"),
-                    estimated_cost=place.get("estimated_cost"),
-                    notes=place.get("notes") or payload.instruction,
-                    tags=place.get("tags") or ["导入"],
-                    source=f"import:{import_id}",
-                    sort_order=1000 + index,
-                ),
+            item_payload = ItineraryItemCreate(
+                title=place.get("name", "导入地点"),
+                type=_safe_item_type(place.get("type")),
+                address=place.get("address"),
+                estimated_cost=place.get("estimated_cost"),
+                notes=place.get("notes") or instruction,
+                tags=place.get("tags") or ["导入"],
+                source=source,
+                sort_order=1000 + index,
             )
-            created.append(item.model_dump(mode="json"))
+            item = await self.db.insert(
+                "itinerary_items",
+                {"trip_id": trip_id, "day_id": day["id"], **item_payload.model_dump(mode="json")},
+            )
+            created.append(item)
+        await self.trips.save_version(user, trip_id, version_note)
         return {"message": "已合并导入内容", "created_items": created}
 
     async def _first_day_id(self, trip_id: str) -> str:
@@ -119,6 +176,12 @@ class ImportService:
         if not days:
             raise ValueError("计划还没有每日行程，请先创建或生成行程")
         return days[0]["id"]
+
+    async def _get_trip_day(self, day_id: str, trip_id: str) -> dict:
+        day = await self.db.get("itinerary_days", {"id": day_id})
+        if not day or day.get("trip_id") != trip_id:
+            raise NotFoundError("每日行程")
+        return day
 
     async def _parse_with_kimi(self, raw_text: str, instruction: str | None) -> dict[str, Any] | None:
         data = await self.kimi.chat_json(

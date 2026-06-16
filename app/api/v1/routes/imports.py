@@ -11,6 +11,7 @@ from app.schemas.imports import (
     ImportParseResponse,
     ImportTextRequest,
     ImportUrlRequest,
+    MergeImportedContentPreviewRequest,
     MergeImportedContentRequest,
 )
 from app.services.imports import ImportService
@@ -48,6 +49,17 @@ async def list_imports(
     settings: Settings = Depends(get_settings),
 ) -> list[ImportedContent]:
     return await ImportService(db, settings).list_imports(user, trip_id)
+
+
+@router.post("/trips/{trip_id}/imports/preview/merge")
+async def merge_import_preview(
+    trip_id: str,
+    payload: MergeImportedContentPreviewRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Database = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    return await ImportService(db, settings).merge_import_preview(user, trip_id, payload)
 
 
 @router.post("/trips/{trip_id}/imports/{import_id}/merge")

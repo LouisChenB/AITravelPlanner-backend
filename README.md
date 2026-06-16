@@ -53,6 +53,11 @@ POST /api/v1/auth/login
 {"username": "<username>", "password": "<password>"}
 ```
 
+默认演示用户：
+
+- 用户名：`demo`
+- 密码：`demo123456`
+
 运行业务接口前必须配置 Supabase；当前大模型提供商、高德和科大讯飞按功能启用，未配置时对应接口会返回清晰错误或失败任务。
 
 ## 数据库初始化

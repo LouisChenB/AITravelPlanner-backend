@@ -94,6 +94,28 @@ class LoggingConfigurationTests(unittest.TestCase):
             root.setLevel(previous_level)
             watchfiles_logger.setLevel(previous_watchfiles_level)
 
+    def test_configure_logging_suppresses_uvicorn_access_duplication(self) -> None:
+        root = logging.getLogger()
+        previous_handlers = list(root.handlers)
+        previous_level = root.level
+        uvicorn_access_logger = logging.getLogger("uvicorn.access")
+        previous_uvicorn_level = uvicorn_access_logger.level
+        previous_uvicorn_propagate = uvicorn_access_logger.propagate
+        try:
+            configure_logging("INFO", "json", None)
+
+            self.assertGreaterEqual(uvicorn_access_logger.getEffectiveLevel(), logging.WARNING)
+            self.assertFalse(uvicorn_access_logger.propagate)
+        finally:
+            for handler in root.handlers:
+                handler.close()
+            root.handlers.clear()
+            for handler in previous_handlers:
+                root.addHandler(handler)
+            root.setLevel(previous_level)
+            uvicorn_access_logger.setLevel(previous_uvicorn_level)
+            uvicorn_access_logger.propagate = previous_uvicorn_propagate
+
     def test_json_formatter_keeps_chinese_visible(self) -> None:
         record = logging.LogRecord(
             name="test.logger",

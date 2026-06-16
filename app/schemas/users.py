@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import Field
 
 from app.schemas.common import APIModel, TimestampedModel
+from app.schemas.trips import Trip
 
 
 class UserProfileBase(APIModel):
@@ -65,3 +66,9 @@ class AgentMemoryUpdate(APIModel):
 class AgentMemory(TimestampedModel, AgentMemoryCreate):
     user_id: str
     updated_at: datetime | None = None
+
+
+class UserBootstrapResponse(APIModel):
+    profile: UserProfile
+    memories: list[AgentMemory]
+    trips: list[Trip]

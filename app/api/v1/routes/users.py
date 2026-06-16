@@ -12,12 +12,21 @@ from app.schemas.users import (
     TravelCompanion,
     TravelCompanionCreate,
     TravelCompanionUpdate,
+    UserBootstrapResponse,
     UserProfile,
     UserProfileUpdate,
 )
 from app.services.users import UserService
 
 router = APIRouter()
+
+
+@router.get("/bootstrap", response_model=UserBootstrapResponse)
+async def get_bootstrap(
+    user: CurrentUser = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> UserBootstrapResponse:
+    return await UserService(db).get_bootstrap(user)
 
 
 @router.get("/profile", response_model=UserProfile)

@@ -19,6 +19,21 @@
 
 获取计划详情。需要 `view` 权限。
 
+## GET `/trips/{trip_id}/workspace`
+
+获取工作台首屏聚合数据。需要 `view` 权限。
+
+返回字段：
+
+- `trip`: 计划基础信息
+- `itinerary`: 每日行程与地点
+- `expenses`: 费用流水
+- `budget`: 预算分析结果
+- `imports`: 已导入攻略内容
+- `collaborators`: 协作者列表
+
+前端进入某个计划工作台时应优先使用该接口，避免分别请求行程、费用、预算、导入内容和协作者导致重复权限校验。
+
 ## PATCH `/trips/{trip_id}`
 
 更新计划基础信息。需要 `edit` 权限。

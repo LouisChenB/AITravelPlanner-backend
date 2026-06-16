@@ -11,9 +11,11 @@ from app.schemas.trips import (
     TripStatus,
     TripUpdate,
     TripVersion,
+    TripWorkspaceResponse,
     VersionCompareResponse,
 )
 from app.services.trips import TripService
+from app.services.workspace import WorkspaceService
 
 router = APIRouter()
 
@@ -44,6 +46,15 @@ async def get_trip(
     db: Database = Depends(get_db),
 ) -> Trip:
     return await TripService(db).get_trip(user, trip_id)
+
+
+@router.get("/{trip_id}/workspace", response_model=TripWorkspaceResponse)
+async def get_trip_workspace(
+    trip_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> TripWorkspaceResponse:
+    return await WorkspaceService(db).get_workspace(user, trip_id)
 
 
 @router.patch("/{trip_id}", response_model=Trip)

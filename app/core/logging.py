@@ -85,10 +85,15 @@ def configure_logging(
         root.addHandler(handler)
     root.setLevel(_log_level(level))
 
-    for logger_name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+    for logger_name in ("uvicorn", "uvicorn.error"):
         logger = logging.getLogger(logger_name)
         logger.handlers.clear()
         logger.propagate = True
+
+    uvicorn_access_logger = logging.getLogger("uvicorn.access")
+    uvicorn_access_logger.handlers.clear()
+    uvicorn_access_logger.setLevel(logging.WARNING)
+    uvicorn_access_logger.propagate = False
 
     for logger_name in _NOISY_THIRD_PARTY_LOGGERS:
         logging.getLogger(logger_name).setLevel(logging.WARNING)

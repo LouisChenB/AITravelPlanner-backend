@@ -38,9 +38,10 @@ class ImportedContent(TimestampedModel):
     platform: ImportPlatform
     source_url: str | None = None
     raw_text: str | None = None
-    extracted_places: list[dict[str, Any]] = []
-    extracted_tips: list[str] = []
-    credibility_notes: list[str] = []
+    extracted_places: list[dict[str, Any]] = Field(default_factory=list)
+    extracted_tips: list[str] = Field(default_factory=list)
+    credibility_notes: list[str] = Field(default_factory=list)
+    is_persisted: bool = True
 
 
 class ImportParseResponse(APIModel):
@@ -55,3 +56,7 @@ class MergeImportedContentRequest(APIModel):
     selected_place_names: list[str] | None = None
     mode: str = Field(default="append", pattern="^(append|replace|replan)$")
     instruction: str | None = None
+
+
+class MergeImportedContentPreviewRequest(MergeImportedContentRequest):
+    places: list[PlaceCandidate] = Field(default_factory=list)

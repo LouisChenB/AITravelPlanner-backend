@@ -25,6 +25,10 @@ class ItineraryService:
 
     async def get_itinerary(self, user: CurrentUser, trip_id: str) -> ItineraryResponse:
         await self.trips.get_trip(user, trip_id, PermissionLevel.view)
+        return await self.get_trip_itinerary(trip_id)
+
+    async def get_trip_itinerary(self, trip_id: str) -> ItineraryResponse:
+        # Callers must perform trip permission checks before using this helper.
         days = await self.db.select("itinerary_days", {"trip_id": trip_id}, order_by="day_index.asc")
         items = await self.db.select("itinerary_items", {"trip_id": trip_id}, order_by="sort_order.asc")
         items_by_day: dict[str, list[ItineraryItem]] = {}
@@ -117,7 +121,7 @@ class ItineraryService:
                 {"sort_order": index},
             )
         await self.trips.save_version(user, trip_id, "调整行程顺序")
-        return await self.get_itinerary(user, trip_id)
+        return await self.get_trip_itinerary(trip_id)
 
     async def _get_day(self, day_id: str) -> dict:
         day = await self.db.get("itinerary_days", {"id": day_id})

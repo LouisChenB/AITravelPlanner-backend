@@ -5,7 +5,11 @@ from enum import StrEnum
 
 from pydantic import Field
 
+from app.schemas.collaboration import TripCollaborator
 from app.schemas.common import APIModel, TimestampedModel
+from app.schemas.expenses import BudgetAnalysisResponse, Expense
+from app.schemas.imports import ImportedContent
+from app.schemas.itinerary import ItineraryResponse
 
 
 class TripStatus(StrEnum):
@@ -65,3 +69,12 @@ class VersionCompareResponse(APIModel):
     place_count_delta: int
     distance_delta: float
     summary: list[str]
+
+
+class TripWorkspaceResponse(APIModel):
+    trip: Trip
+    itinerary: ItineraryResponse
+    expenses: list[Expense]
+    budget: BudgetAnalysisResponse
+    imports: list[ImportedContent]
+    collaborators: list[TripCollaborator]
