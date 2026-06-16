@@ -14,8 +14,8 @@ from typing import Any
 from urllib.parse import urlencode, urlparse
 
 import httpx
-from httpx import TimeoutException
 import websockets
+from httpx import TimeoutException
 
 from app.core.config import Settings
 from app.core.exceptions import ExternalServiceError

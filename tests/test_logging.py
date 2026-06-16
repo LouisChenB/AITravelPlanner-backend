@@ -51,6 +51,30 @@ class LoggingConfigurationTests(unittest.TestCase):
         self.assertIn("local file marker 中文", content)
         self.assertIn("+08:00", content)
 
+    def test_configure_logging_defaults_to_text_format(self) -> None:
+        root = logging.getLogger()
+        previous_handlers = list(root.handlers)
+        previous_level = root.level
+        with tempfile.TemporaryDirectory() as temp_dir:
+            log_file = Path(temp_dir) / "app.log"
+            try:
+                configure_logging("INFO", log_file_path=str(log_file))
+                logging.getLogger("local.text.test").info("plain text marker 中文")
+            finally:
+                for handler in logging.getLogger().handlers:
+                    handler.flush()
+                    handler.close()
+                root.handlers.clear()
+                for handler in previous_handlers:
+                    root.addHandler(handler)
+                root.setLevel(previous_level)
+
+            content = log_file.read_text(encoding="utf-8-sig")
+
+        self.assertIn("INFO [local.text.test]", content)
+        self.assertIn("plain text marker 中文", content)
+        self.assertFalse(content.lstrip().startswith("{"))
+
     def test_configure_logging_suppresses_watchfiles_info_noise(self) -> None:
         root = logging.getLogger()
         previous_handlers = list(root.handlers)

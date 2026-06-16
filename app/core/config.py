@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     api_prefix: str = "/api/v1"
     log_level: str = "INFO"
-    log_format: str = "json"
+    log_format: str = "text"
     log_file_path: str | None = "logs/app.log"
     allowed_origins: str = ""
     disable_auth: bool = False

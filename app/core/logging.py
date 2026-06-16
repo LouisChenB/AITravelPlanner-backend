@@ -57,7 +57,7 @@ _NOISY_THIRD_PARTY_LOGGERS = ("watchfiles", "watchfiles.main")
 
 def configure_logging(
     level: str,
-    log_format: str = "json",
+    log_format: str = "text",
     log_file_path: str | None = "logs/app.log",
 ) -> None:
     formatter: logging.Formatter

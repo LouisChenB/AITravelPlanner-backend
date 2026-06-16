@@ -2,13 +2,13 @@
 
 ## POST `/trips/{trip_id}/imports/text`
 
-导入攻略正文，提取地点、餐厅、酒店、拍照点、避坑提醒和可信度说明。需要 `edit` 权限，依赖 Kimi。
+导入攻略正文，提取地点、餐厅、酒店、拍照点、避坑提醒和可信度说明。需要 `edit` 权限，依赖 `LLM_PROVIDER` 对应的大模型提供商。
 
 请求体字段：`platform`、`raw_text`、`source_url`、`user_instruction`。
 
 ## POST `/trips/{trip_id}/imports/url`
 
-导入攻略链接。后端会尝试读取网页正文；如果目标站点限制读取，可同时传 `raw_text` 作为补充材料。需要 `edit` 权限，解析依赖 Kimi。
+导入攻略链接。后端会尝试读取网页正文；如果目标站点限制读取，可同时传 `raw_text` 作为补充材料。需要 `edit` 权限，解析依赖 `LLM_PROVIDER` 对应的大模型提供商。
 
 请求体字段：`platform`、`source_url`、`raw_text`、`user_instruction`。
 

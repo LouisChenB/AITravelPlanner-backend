@@ -24,7 +24,7 @@
 
 ## POST `/trips/{trip_id}/expenses/voice`
 
-语音记账。可直接传 `transcript`，也可传 16k PCM 音频 Base64。音频转文字依赖科大讯飞，费用金额与分类结构化解析依赖 Kimi；任一外部服务未配置或未返回有效结果时直接返回错误。
+语音记账。可直接传 `transcript`，也可传 16k PCM 音频 Base64。音频转文字依赖科大讯飞，费用金额与分类结构化解析依赖 `LLM_PROVIDER` 对应的大模型提供商；任一外部服务未配置或未返回有效结果时直接返回错误。
 
 请求字段：`transcript`、`audio_base64`、`audio_format`、`audio_encoding`、`occurred_at`。
 

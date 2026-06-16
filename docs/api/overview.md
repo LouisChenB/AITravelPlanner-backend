@@ -28,7 +28,7 @@ GET /api/v1/health
 GET /api/v1/ready
 ```
 
-返回 `status`、`supabase_configured`、`kimi_configured`、`amap_configured`。当前实现不在 `ready` 响应中返回科大讯飞配置状态。
+返回 `status`、`supabase_configured`、`amap_configured`，以及一个历史保留的大模型配置状态字段。当前 `.env` 使用 Qwen 时，`ready` 仍不会返回 Qwen 配置状态；当前实现也不在 `ready` 响应中返回科大讯飞配置状态。
 
 ## 权限等级
 
@@ -56,7 +56,7 @@ GET /api/v1/ready
 
 错误响应字段：`error.code`、`error.message`、`error.details`、`error.request_id`。
 
-后端会为每个请求生成或透传 `X-Request-ID`，并在响应头和错误响应中返回该值。前端或排障系统应保留该 ID，用于关联后端结构化日志。
+后端会为每个请求生成或透传 `X-Request-ID`，并在响应头和错误响应中返回该值。前端或排障系统应保留该 ID，用于关联后端日志；默认日志格式为文本，可通过 `LOG_FORMAT=json` 切换为 JSON 行日志。
 
 常见错误码：
 
@@ -64,4 +64,4 @@ GET /api/v1/ready
 - `forbidden`: 当前用户没有计划权限。
 - `not_found`: 资源不存在。
 - `validation_error`: 请求参数或业务校验失败。
-- `external_service_error`: Supabase、Kimi、高德、科大讯飞或 Storage 调用失败。
+- `external_service_error`: Supabase、大模型提供商、高德、科大讯飞或 Storage 调用失败。
