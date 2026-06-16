@@ -196,11 +196,12 @@ class ImportService:
 请返回 JSON：
 {{
   "places": [
-    {{"name": "地点名", "type": "attraction|restaurant|hotel|photo_spot|shopping|other", "address": null, "tags": [], "estimated_cost": null, "notes": ""}}
+    {{"name": "地点名", "type": "attraction|restaurant|hotel|photo_spot|shopping|other", "address": null, "tags": [], "estimated_cost": 55, "notes": ""}}
   ],
   "tips": ["排队/预约/避坑/路线建议"],
   "credibility_notes": ["哪些是事实，哪些是主观评价，哪些需要地图或营业时间校验"]
 }}
+其中 estimated_cost 必须是以人民币元为单位的数字或 null，不要返回“55元/人”等文本。
 """,
         )
         if not data:
@@ -211,7 +212,7 @@ class ImportService:
                 type=_safe_item_type(place.get("type")),
                 address=place.get("address"),
                 tags=place.get("tags") or [],
-                estimated_cost=place.get("estimated_cost"),
+                estimated_cost=_normalize_estimated_cost(place.get("estimated_cost")),
                 notes=place.get("notes"),
             )
             for place in data.get("places", [])
@@ -251,6 +252,21 @@ def _safe_item_type(value: str | None) -> ItineraryItemType:
         return ItineraryItemType(value or "other")
     except ValueError:
         return ItineraryItemType.other
+
+
+def _normalize_estimated_cost(value: Any) -> float | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, int | float):
+        return float(value) if value >= 0 else None
+    if not isinstance(value, str):
+        return None
+    numbers = re.findall(r"\d+(?:\.\d+)?", value)
+    if not numbers:
+        return None
+    parsed = [float(number) for number in numbers]
+    cost = sum(parsed[:2]) / 2 if len(parsed) >= 2 else parsed[0]
+    return cost if cost >= 0 else None
 
 
 def _html_to_text(html: str) -> str:

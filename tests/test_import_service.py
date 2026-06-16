@@ -14,6 +14,14 @@ from app.schemas.itinerary import PlaceCandidate
 from app.services.imports import ImportService
 
 
+class FakeKimiClient:
+    def __init__(self, response: dict[str, Any]) -> None:
+        self.response = response
+
+    async def chat_json(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        return self.response
+
+
 class MergeImportDatabase:
     def __init__(self) -> None:
         self.trip_id = "trip-1"
@@ -109,6 +117,40 @@ class MergeImportDatabase:
 
 
 class ImportServiceMergeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_parse_with_kimi_normalizes_human_cost_strings(self) -> None:
+        service = ImportService(db=object(), settings=object())
+        service.kimi = FakeKimiClient(
+            {
+                "places": [
+                    {
+                        "name": "林家豆米火锅",
+                        "type": "restaurant",
+                        "address": None,
+                        "tags": ["豆米火锅"],
+                        "estimated_cost": "55元/人",
+                        "notes": "汤底拌饭很好吃",
+                    },
+                    {
+                        "name": "金顶山小耳朵清水烫",
+                        "type": "restaurant",
+                        "address": None,
+                        "tags": ["清水烫"],
+                        "estimated_cost": "约28元/人",
+                        "notes": "强推清汤锅底",
+                    },
+                ],
+                "tips": ["排队信息需校验"],
+                "credibility_notes": ["费用为原文估算"],
+            }
+        )
+
+        result = await service._parse_with_kimi("贵阳攻略", None)
+
+        self.assertIsNotNone(result)
+        assert result is not None
+        self.assertEqual(result["places"][0].estimated_cost, 55.0)
+        self.assertEqual(result["places"][1].estimated_cost, 28.0)
+
     async def test_parse_url_returns_preview_without_saving_import_history(self) -> None:
         db = MergeImportDatabase()
         service = ImportService(db, settings=object())
